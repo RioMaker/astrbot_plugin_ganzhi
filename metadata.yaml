@@ -1,7 +1,7 @@
 name: astrbot_plugin_ganzhi
 display_name: ganzhi · 干支纪时
 desc: 现代东方风格干支图片、阳历生日与日柱绑定、五行流通和十神日运参考，以及默认纯图片的群订阅日报。
-version: "0.3.0"
+version: "0.3.1"
 author: Rio
 repo: ""
 astrbot_version: ">=4.24.0"

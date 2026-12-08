@@ -1,6 +1,6 @@
 # ganzhi · 干支纪时与日主日运
 
-AstrBot 插件 `astrbot_plugin_ganzhi`，提供当前四柱图片、阳历生日/日柱绑定、当日五行流通、日主作用与当前时辰宜忌，以及按群订阅的图片日报。当前版本 0.3.0，声明支持 AstrBot >=4.24.0、OneBot v11 / aiocqhttp。
+AstrBot 插件 `astrbot_plugin_ganzhi`，提供当前四柱图片、阳历生日/日柱绑定、当日五行流通、日主作用与当前时辰宜忌，以及按群订阅的图片日报。当前版本 0.3.1，声明支持 AstrBot >=4.24.0、OneBot v11 / aiocqhttp。
 
 0.3.0 日报默认只发送一张图片，不附文字，也不调用日报模型。新增 `daily_append_text` 配文开关，默认关闭；旧配置即使保留 `daily_use_ai=true`，升级后也默认只发图。图片无法生成时记录失败并按现有调度规则重试，不自动改发文字。普通命令仍保留文字回退。
 
