@@ -10,8 +10,8 @@
       "source": "https://github.com/notofonts/noto-cjk/tree/main/Serif/Variable/TTF",
       "source_file": "NotoSerifSC-VF.ttf",
       "source_sha256": "a4aed9985a5916fbf6690456f8732a9fccd517938e353165d4142b4f11a39280",
-      "output_sha256": "fa78a0b95c9d1bc6dcc2f2e8f3472481455056aff6430ca2f463a9f127671602",
-      "output_bytes": 1003772,
+      "output_sha256": "753cca912545c96a29ca8829f0707e6aa214237864e2a16dec83a1abb249e070",
+      "output_bytes": 1008308,
       "license": "SIL Open Font License 1.1; see LICENSE.txt",
       "modification": "Subset of display vocabulary (wght variable axis preserved), renamed BaziSerif; original font copyright retained in font metadata."
     },
@@ -19,8 +19,8 @@
       "source": "https://github.com/notofonts/noto-cjk/tree/main/Sans/Variable/TTF",
       "source_file": "NotoSansSC-VF.ttf",
       "source_sha256": "763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a",
-      "output_sha256": "562fd77fbed34c120b75d5cef6867a1c6dd0f0e922abd6185ecbf90f2dd76e00",
-      "output_bytes": 735044,
+      "output_sha256": "5587a5bcf77e7c4ff6fa08764d274fd2e98bd2fcf92cff3dd5e822e786d4435a",
+      "output_bytes": 738296,
       "license": "SIL Open Font License 1.1; see LICENSE.txt",
       "modification": "Subset of display vocabulary (wght variable axis preserved), renamed BaziSans; original font copyright retained in font metadata."
     }

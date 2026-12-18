@@ -113,8 +113,10 @@ async def test_analyze_tool_modes_and_privacy():
     for mode, extra_kw in (
         ("now", {}),
         ("natal", {}),
+        ("paipan", {}),
         ("score", {}),
-        ("year", {"year": "2026"}),
+        ("dayun", {}),
+        ("year", {"year": "今年"}),
         ("today", {}),
     ):
         ctx.sent.clear()
@@ -209,10 +211,17 @@ async def test_image_command_and_invalid_input():
     result = await command(p, e, "")
     assert result[0][0].type == "image"
     assert result[0][0].data.startswith(b"\x89PNG")
+    now_res = await command(p, e, "此刻")
+    assert now_res[0][0].type == "image" and now_res[0][0].data.startswith(b"\x89PNG")
     assert "阳历" in (await command(p, e, "help"))[0]
     assert "六十甲子" in (await command(p, e, "甲丑"))[0]
     p.renderer = None
     assert (await command(p, e, "辛巳"))[0][0].type == "plain"
+    p.bazi_renderer = None
+    assert (
+        "指南" in (await command(p, e, ""))[0][0].text
+        or "子平" in (await command(p, e, ""))[0][0].text
+    )
 
 
 async def test_llm_payload_binding_and_original_route():
@@ -393,3 +402,35 @@ async def test_bind_compact_datetime_string():
     assert profile.birth_date == "1990-12-03"
     assert profile.birth_time == "10:30"
     assert profile.unknown_hour is False
+
+
+async def test_new_paipan_dayun_this_year_and_nohour_score_commands():
+    ctx, e = Context(), Event()
+    p = GanzhiPlugin(ctx, {})
+    await command(p, e, "绑定 19900515 10:30 男")
+
+    # /八字 大运（默认读取绑定日主当前大运）
+    dy_img = (await command(p, e, "大运"))[0]
+    assert [x.type for x in dy_img] == ["image"] and dy_img[0].data.startswith(b"\x89PNG")
+
+    # /八字 今年（兼容 今年 / 本年）
+    yr_img = (await command(p, e, "今年"))[0]
+    assert [x.type for x in yr_img] == ["image"] and yr_img[0].data.startswith(b"\x89PNG")
+
+    # /八字 评分 200512031030（允许调用他人八字，不覆盖绑定）
+    other_score = (await command(p, e, "评分 200512031030"))[0]
+    assert [x.type for x in other_score] == ["image"] and other_score[0].data.startswith(b"\x89PNG")
+    assert (await p._profile(capture(e))).birth_date == "1990-05-15"
+
+    # /八字 200108231230（临时专业排盘：干支流通+大运+当前大运流年）
+    pp_img = (await command(p, e, "200108231230"))[0]
+    assert [x.type for x in pp_img] == ["image"] and pp_img[0].data.startswith(b"\x89PNG")
+
+    # /八字 评分 20031201（无时辰评分准度下降提醒）
+    no_hour_img = (await command(p, e, "评分 20031201"))[0]
+    assert [x.type for x in no_hour_img] == ["image"] and no_hour_img[0].data.startswith(b"\x89PNG")
+    p.bazi_renderer = None
+    no_hour_txt = (await command(p, e, "评分 20031201"))[0]
+    assert "准度有所下降" in no_hour_txt[0].text
+    pp_txt = (await command(p, e, "200108231230"))[0]
+    assert "专业排盘" in pp_txt[0].text and "综合指数" not in pp_txt[0].text

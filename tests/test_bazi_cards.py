@@ -4,7 +4,9 @@ from pathlib import Path
 
 from astrbot_plugin_ganzhi.bazi_cards import BaziRenderer
 from astrbot_plugin_ganzhi.bazi_engine import (
+    build_dayun_report,
     build_natal_report,
+    build_paipan_report,
     build_today_report,
     build_year_report,
 )
@@ -33,12 +35,21 @@ def test_render_all_four_cards_plus_three_pillar_and_dynamic_years():
     year_2026 = build_year_report(prof_4, 2026)
     year_2027 = build_year_report(prof_4, 2027)
     year_child = build_year_report(prof_4, 1992)
-    today_bundle = build_today_report(prof_4, datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING))
+    today_dt = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)
+    today_bundle = build_today_report(prof_4, today_dt)
+    paipan_4 = build_paipan_report(parse_profile("200108231230 男"), today_dt)
+    paipan_3 = build_paipan_report(parse_profile("20010823"), today_dt)
+    dayun_bundle = build_dayun_report(prof_4, today_dt)
 
     for data in (
+        renderer.render_help_card(),
+        renderer.render_paipan_card(paipan_4),
+        renderer.render_paipan_card(paipan_3),
+        renderer.render_dayun_card(dayun_bundle),
         renderer.render_bind_natal_flow(natal_4),
         renderer.render_bind_natal_flow(natal_3),
         renderer.render_score_overall(natal_4),
+        renderer.render_score_overall(natal_3),
         renderer.render_year_compare(year_2026),
         renderer.render_year_compare(year_2027),
         renderer.render_year_compare(year_child),

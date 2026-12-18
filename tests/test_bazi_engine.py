@@ -4,7 +4,9 @@ import pytest
 from astrbot_plugin_ganzhi.bazi_engine import (
     DIM_DEFS,
     RULES,
+    build_dayun_report,
     build_natal_report,
+    build_paipan_report,
     build_today_report,
     build_year_report,
     calculate_bazi,
@@ -124,6 +126,33 @@ def test_non_birthday_profile_rejected_in_bazi_reports():
         with pytest.raises(ValueError, match="绑定阳历生日"):
             build_natal_report(prof)
         with pytest.raises(ValueError, match="绑定阳历生日"):
+            build_paipan_report(prof)
+        with pytest.raises(ValueError, match="绑定阳历生日"):
+            build_dayun_report(prof)
+        with pytest.raises(ValueError, match="绑定阳历生日"):
             build_year_report(prof, 2026)
         with pytest.raises(ValueError, match="绑定阳历生日"):
             build_today_report(prof, datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING))
+
+
+def test_paipan_dayun_and_no_hour_score_warning_text():
+    prof = parse_profile("200108231230 男", today=date(2026, 12, 18))
+    instant = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)
+    paipan = build_paipan_report(prof, instant)
+    assert paipan["current_year"] == 2026
+    assert paipan["active_dayun"]["ganZhi"] == "癸巳"
+    assert len(paipan["active_liunian_list"]) == 10
+    assert paipan["natal_chart"]["pillars"]["day"]["xunKong"]
+    assert paipan["natal_chart"]["pillars"]["day"]["ziZuo"]
+    paipan_txt = format_bazi_text("paipan", paipan)
+    assert "2001-08-23" not in paipan_txt and "20010823" not in paipan_txt
+    assert "专业排盘" in paipan_txt and "癸巳" in paipan_txt
+
+    dayun_bdl = build_dayun_report(prof, instant)
+    assert dayun_bdl["active_dayun"]["ganZhi"] == "癸巳"
+    dayun_txt = format_bazi_text("dayun", dayun_bdl)
+    assert "当前大运" in dayun_txt and "癸巳大运" in dayun_txt
+
+    no_hour_prof = parse_profile("20031201", today=date(2026, 12, 18))
+    score_txt = format_bazi_text("score", build_natal_report(no_hour_prof))
+    assert "未提供出生时辰" in score_txt and "准度有所下降" in score_txt

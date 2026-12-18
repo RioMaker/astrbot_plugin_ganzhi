@@ -56,6 +56,20 @@ DIM_DEFS = [
     ("stability", "岁运安稳"),
 ]
 
+TEN_GOD_SHORT = {
+    "比肩": "比",
+    "劫财": "劫",
+    "食神": "食",
+    "伤官": "伤",
+    "偏财": "才",
+    "正财": "财",
+    "七杀": "杀",
+    "正官": "官",
+    "偏印": "枭",
+    "正印": "印",
+    "日主": "元",
+}
+
 _BIRTH_REQUIRED_MSG = "仅绑定了日柱或日干，请先用 /八字 绑定 YYYYMMDD [HH:MM] [男/女] 绑定阳历生日后再查看完整排盘与评分。"
 
 
@@ -106,6 +120,8 @@ def build_pillar(
     branch_info = PRIMITIVES["branches"][branch]
     hidden = branch_info.get("hidden", [])
     hidden_tg = [get_ten_god(day_master, h) for h in hidden]
+    stem_tg = "日主" if is_day else get_ten_god(day_master, stem)
+    main_tg = hidden_tg[0] if hidden_tg else None
     return {
         "key": key,
         "label": label,
@@ -116,12 +132,16 @@ def build_pillar(
         "stemYinYang": stem_info["yinyang"],
         "branchWuxing": branch_info["wuxing"],
         "branchYinYang": branch_info["yinyang"],
-        "tenGod": "日主" if is_day else get_ten_god(day_master, stem),
+        "tenGod": stem_tg,
+        "tenGodShort": TEN_GOD_SHORT.get(stem_tg or "", ""),
         "hiddenStems": hidden,
         "hiddenTenGods": hidden_tg,
-        "mainHiddenTenGod": hidden_tg[0] if hidden_tg else None,
+        "mainHiddenTenGod": main_tg,
+        "mainHiddenTenGodShort": TEN_GOD_SHORT.get(main_tg or "", ""),
         "nayin": LunarUtil.NAYIN.get(gan_zhi, ""),
         "diShi": get_di_shi(day_master, branch),
+        "ziZuo": get_di_shi(stem, branch),
+        "xunKong": LunarUtil.getXunKong(gan_zhi),
     }
 
 
@@ -541,15 +561,26 @@ def calculate_bazi(
     for idx, dy in enumerate(yun.getDaYun()):
         dy_gz = dy.getGanZhi() or "童限"
         is_child = not dy.getGanZhi()
-        lns = [
-            {
-                "year": ln.getYear(),
-                "age": ln.getAge(),
-                "ganZhi": ln.getGanZhi(),
-                "tenGod": get_ten_god(day_master, ln.getGanZhi()[0]),
-            }
-            for ln in dy.getLiuNian()
-        ]
+        dy_pillar = None if is_child else build_pillar("dayun", "大运", dy_gz, day_master)
+        lns = []
+        for ln in dy.getLiuNian():
+            ln_gz = ln.getGanZhi()
+            ln_p = build_pillar("liunian", "流年", ln_gz, day_master)
+            lns.append(
+                {
+                    "year": ln.getYear(),
+                    "age": ln.getAge(),
+                    "ganZhi": ln_gz,
+                    "stem": ln_gz[0],
+                    "branch": ln_gz[1],
+                    "stemWuxing": ln_p["stemWuxing"],
+                    "branchWuxing": ln_p["branchWuxing"],
+                    "tenGod": ln_p["tenGod"],
+                    "stemTenGodShort": ln_p["tenGodShort"],
+                    "branchMainTenGodShort": ln_p["mainHiddenTenGodShort"],
+                    "diShi": ln_p["diShi"],
+                }
+            )
         dayun_list.append(
             {
                 "index": idx,
@@ -559,7 +590,14 @@ def calculate_bazi(
                 "endYear": dy.getEndYear(),
                 "startAge": dy.getStartAge(),
                 "endAge": dy.getEndAge(),
-                "tenGod": "" if is_child else get_ten_god(day_master, dy_gz[0]),
+                "stem": "" if is_child else dy_gz[0],
+                "branch": "" if is_child else dy_gz[1],
+                "stemWuxing": "" if is_child else dy_pillar["stemWuxing"],
+                "branchWuxing": "" if is_child else dy_pillar["branchWuxing"],
+                "tenGod": "" if is_child else dy_pillar["tenGod"],
+                "stemTenGodShort": "" if is_child else dy_pillar["tenGodShort"],
+                "branchMainTenGodShort": "" if is_child else dy_pillar["mainHiddenTenGodShort"],
+                "diShi": "" if is_child else dy_pillar["diShi"],
                 "liuNian": lns,
             }
         )
@@ -1274,6 +1312,102 @@ def build_today_report(profile: Profile, instant: datetime, boundary: str = "mid
     }
 
 
+def build_paipan_report(
+    profile: Profile, instant: datetime | None = None, boundary: str = "midnight"
+) -> dict:
+    """Build pure Bazi charting bundle: natal pillars, five-element flow, Dayun, and active Liunian."""
+    birth = _require_birth_params(profile)
+    local_dt = (
+        instant.astimezone(BEIJING)
+        if instant is not None and instant.tzinfo is not None
+        else (instant.replace(tzinfo=BEIJING) if instant is not None else datetime.now(BEIJING))
+    )
+    target_year = local_dt.year
+    if target_year < birth["year"]:
+        target_year = birth["year"]
+
+    chart = calculate_bazi(**birth, boundary=boundary, target_year=target_year)
+    dayun_list = chart["dayunList"]
+
+    active_dayun_idx = 0
+    current_age = target_year - birth["year"] + 1
+    for i, dy in enumerate(dayun_list):
+        if any(ln["year"] == target_year for ln in dy["liuNian"]):
+            active_dayun_idx = i
+            matched_ln = next(ln for ln in dy["liuNian"] if ln["year"] == target_year)
+            current_age = matched_ln["age"]
+            break
+
+    active_dayun = dayun_list[active_dayun_idx] if dayun_list else None
+    active_liunian_list = active_dayun["liuNian"] if active_dayun else []
+
+    return {
+        "birth_display": _birth_display(chart),
+        "natal_chart": chart,
+        "natal_graph": _build_natal_graph(chart),
+        "current_year": target_year,
+        "current_age": current_age,
+        "active_dayun_index": active_dayun_idx,
+        "active_dayun": active_dayun,
+        "dayun_display_list": dayun_list[:10],
+        "active_liunian_list": active_liunian_list[:10],
+    }
+
+
+def build_dayun_report(
+    profile: Profile, instant: datetime | None = None, boundary: str = "midnight"
+) -> dict:
+    """Build current Dayun scoring, six-dimension deltas, 10-year Liunian, and active rules."""
+    birth = _require_birth_params(profile)
+    local_dt = (
+        instant.astimezone(BEIJING)
+        if instant is not None and instant.tzinfo is not None
+        else (instant.replace(tzinfo=BEIJING) if instant is not None else datetime.now(BEIJING))
+    )
+    target_year = max(birth["year"], min(2100, local_dt.year))
+
+    natal_chart = calculate_bazi(**birth, boundary=boundary, ignore_luck=True)
+    natal_rules = evaluate_all_rules(natal_chart)
+    overall_res = compute_layer_scores(natal_chart, natal_rules)
+
+    dayun_chart = calculate_bazi(
+        **birth, boundary=boundary, target_year=target_year, ignore_liunian=True
+    )
+    dayun_rules = evaluate_all_rules(dayun_chart)
+    dayun_res = compute_layer_scores(dayun_chart, dayun_rules)
+
+    dayun_list = dayun_chart["dayunList"]
+    active_dayun_idx = 0
+    current_age = target_year - birth["year"] + 1
+    for i, dy in enumerate(dayun_list):
+        if any(ln["year"] == target_year for ln in dy["liuNian"]):
+            active_dayun_idx = i
+            matched_ln = next(ln for ln in dy["liuNian"] if ln["year"] == target_year)
+            current_age = matched_ln["age"]
+            break
+
+    active_dayun = dayun_list[active_dayun_idx] if dayun_list else None
+    active_liunian_list = active_dayun["liuNian"] if active_dayun else []
+
+    natal_ids = set(overall_res["matchedIds"])
+    dayun_badges = [{**r, "layer": "原局" if r["id"] in natal_ids else "大运"} for r in dayun_rules]
+
+    return {
+        "birth_display": _birth_display(natal_chart),
+        "current_year": target_year,
+        "current_age": current_age,
+        "natal_chart": natal_chart,
+        "dayun_chart": dayun_chart,
+        "overall_res": overall_res,
+        "dayun_res": dayun_res,
+        "dayun_rules": dayun_rules,
+        "dayun_badges": dayun_badges,
+        "active_dayun_index": active_dayun_idx,
+        "active_dayun": active_dayun,
+        "active_liunian_list": active_liunian_list[:10],
+    }
+
+
 def format_bazi_text(mode: str, bundle: dict) -> str:
     """Plain-text fallback for render-unavailable environments (never leaks full solar birth date)."""
     chart = bundle["natal_chart"]
@@ -1286,6 +1420,61 @@ def format_bazi_text(mode: str, bundle: dict) -> str:
         pillars_parts.append("时柱未知")
     pillars_str = " ".join(pillars_parts)
     gender_cn = "乾造" if chart["gender"] == "male" else "坤造"
+
+    if mode == "paipan":
+        dy_list = bundle.get("dayun_display_list", [])
+        dy_str = "、".join(
+            f"{d['startYear']}{'童限' if d['isChildLimit'] else d['ganZhi']}" for d in dy_list
+        )
+        ln_str = "、".join(
+            f"{ln['year']}{ln['ganZhi']}" for ln in bundle.get("active_liunian_list", [])
+        )
+        cur_dy = bundle.get("active_dayun")
+        cur_dy_name = "童限" if not cur_dy or cur_dy.get("isChildLimit") else cur_dy["ganZhi"]
+        return "\n".join(
+            [
+                f"子平八字 · 专业排盘（{gender_cn} · 农历{chart['lunarText']}）",
+                f"四柱：{pillars_str}",
+                f"日主：{chart['dayMaster']}{chart['dayMasterWuxing']} · {chart['pattern']['name']}",
+                f"五行流通：{chart['natalFlow']['display_summary']}",
+                f"大运序列：{dy_str}",
+                f"当前大运（{cur_dy_name}）流年：{ln_str}",
+            ]
+        )
+
+    if mode == "dayun":
+        ov = bundle["overall_res"]
+        dy_res = bundle["dayun_res"]
+        cur_dy = bundle.get("active_dayun")
+        is_child = not cur_dy or cur_dy.get("isChildLimit")
+        dy_title = (
+            f"童限（{cur_dy['startYear']}–{cur_dy['endYear']}）"
+            if is_child and cur_dy
+            else f"{cur_dy['ganZhi']}大运（{cur_dy['startYear']}–{cur_dy['endYear']}）"
+            if cur_dy
+            else "当前大运"
+        )
+        dims = " · ".join(
+            f"{label}{dy_res['scores'][k]}({dy_res['scores'][k] - ov['scores'][k]:+d})"
+            for k, label in DIM_DEFS
+        )
+        ln_str = "、".join(
+            f"{ln['year']}{ln['ganZhi']}" for ln in bundle.get("active_liunian_list", [])
+        )
+        badges = (
+            "、".join(f"[{b['layer']}]{b['shortName']}" for b in bundle.get("dayun_badges", []))
+            or "无"
+        )
+        return "\n".join(
+            [
+                f"子平八字 · 当前大运（{dy_title}）",
+                f"原局：{pillars_str} · {chart['pattern']['name']}",
+                f"大运综合：{dy_res['avgScore']}/100（{dy_res['level']}，较原局 {dy_res['avgScore'] - ov['avgScore']:+d}）",
+                f"六大维度：{dims}",
+                f"十年流年：{ln_str}",
+                f"层级技法：{chart['pattern']['name']}、{badges}",
+            ]
+        )
 
     if mode in ("bind", "natal"):
         ys = chart["yongShen"]
@@ -1311,16 +1500,21 @@ def format_bazi_text(mode: str, bundle: dict) -> str:
         ov = bundle["overall_res"]
         dims = " · ".join(f"{label}{ov['scores'][k]}" for k, label in DIM_DEFS)
         rules_str = "、".join(r["shortName"] for r in bundle.get("natal_rules", [])) or "无"
-        return "\n".join(
+        lines = [
+            f"子平八字 · 原局综合评分（{gender_cn} · 农历{chart['lunarText']}）",
+            f"四柱：{pillars_str} · {chart['pattern']['name']} · 身{chart['dayMasterStrength']['level']}",
+        ]
+        if chart.get("unknownHour"):
+            lines.append("提醒：未提供出生时辰（三柱模式），部分时柱技法已跳过，评分准度有所下降。")
+        lines.extend(
             [
-                f"子平八字 · 原局综合评分（{gender_cn} · 农历{chart['lunarText']}）",
-                f"四柱：{pillars_str} · {chart['pattern']['name']} · 身{chart['dayMasterStrength']['level']}",
                 f"综合指数：{ov['avgScore']}/100（{ov['level']}）",
                 f"六大维度：{dims}",
                 f"调候提示：{chart['yongShen']['tiaoHou']['note']}",
                 f"格局与技法：{chart['pattern']['name']}、{rules_str}",
             ]
         )
+        return "\n".join(lines)
 
     if mode == "year":
         yc = bundle["year_chart"]

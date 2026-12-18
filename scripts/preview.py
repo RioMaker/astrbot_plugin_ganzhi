@@ -11,7 +11,9 @@ sys.path.insert(0, str(ROOT.parent))
 
 from astrbot_plugin_ganzhi.bazi_cards import BaziRenderer  # noqa: E402
 from astrbot_plugin_ganzhi.bazi_engine import (  # noqa: E402
+    build_dayun_report,
     build_natal_report,
+    build_paipan_report,
     build_today_report,
     build_year_report,
 )
@@ -54,9 +56,38 @@ for name, command, profile, daily in (
 bazi_renderer = BaziRenderer()
 demo_4pillar = parse_profile("19900515 10:30 男")
 demo_3pillar = parse_profile("19900515 男")
+demo_paipan = parse_profile("200108231230 男")
+demo_nohour_score = parse_profile("20031201")
 today_instant = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)
 
 bazi_specs = [
+    (
+        "bazi_help.png",
+        "/八字（大字极简帮助指南）",
+        bazi_renderer.render_help_card(),
+    ),
+    (
+        "bazi_paipan.png",
+        "/八字 200108231230（专业排盘：干支流通 + 大运 + 当前大运流年）",
+        bazi_renderer.render_paipan_card(build_paipan_report(demo_paipan, today_instant)),
+    ),
+    (
+        "bazi_paipan_nohour.png",
+        "/八字 20010823（缺时辰三柱专业排盘）",
+        bazi_renderer.render_paipan_card(
+            build_paipan_report(parse_profile("20010823"), today_instant)
+        ),
+    ),
+    (
+        "bazi_dayun.png",
+        "/八字 大运（绑定日主当前大运评分与十年流年）",
+        bazi_renderer.render_dayun_card(build_dayun_report(demo_4pillar, today_instant)),
+    ),
+    (
+        "bazi_score_nohour.png",
+        "/八字 评分 20031201（无时辰三柱评分与准度下降提醒）",
+        bazi_renderer.render_score_overall(build_natal_report(demo_nohour_score)),
+    ),
     (
         "bazi_bind.png",
         "/八字 绑定 19900515 10:30 男（四柱完整模式）",
@@ -74,7 +105,7 @@ bazi_specs = [
     ),
     (
         "bazi_year_2026.png",
-        "/八字 2026（流年与关联大运对比）",
+        "/八字 今年 / 2026（流年与关联大运对比）",
         bazi_renderer.render_year_compare(build_year_report(demo_4pillar, 2026)),
     ),
     (

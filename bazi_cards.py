@@ -72,6 +72,23 @@ DIM_DEFS = [
     ("stability", "岁运安稳"),
 ]
 
+_STEM_ELEMENT_MAP = {
+    "甲": "木",
+    "乙": "木",
+    "丙": "火",
+    "丁": "火",
+    "戊": "土",
+    "己": "土",
+    "庚": "金",
+    "辛": "金",
+    "壬": "水",
+    "癸": "水",
+}
+
+
+def PRIMITIVES_STEM_WX(stem: str) -> str:
+    return _STEM_ELEMENT_MAP.get(stem, "土")
+
 
 def _wrap_text(
     c: ArtCanvas,
@@ -942,6 +959,7 @@ class BaziRenderer:
         """Render the overall natal score & six-dimension radar card."""
         chart = bundle["natal_chart"]
         ov = bundle["overall_res"]
+        has_hour = bool(chart["pillars"].get("hour")) and not chart.get("unknownHour", False)
 
         badges = [
             {"name": chart["pattern"]["name"], "level": "吉", "prefix": "主格", "primary": True}
@@ -950,9 +968,10 @@ class BaziRenderer:
             badges.append({"name": r["shortName"], "level": r["level"]})
 
         badges_content_h = self._measure_badges(badges)
-        p1_top, p1_bot = 260, 602
-        s2_head_y = 626
-        grid_y = 668
+        warn_offset = 54 if not has_hour else 0
+        p1_top, p1_bot = 260 + warn_offset, 602 + warn_offset
+        s2_head_y = 626 + warn_offset
+        grid_y = 668 + warn_offset
         grid_bot = grid_y + 2 * 148 + 20
         badges_y = grid_bot + 26
         badges_bot = badges_y + 74 + max(34, badges_content_h)
@@ -965,7 +984,6 @@ class BaziRenderer:
             for k in ("year", "month", "day", "hour")
             if chart["pillars"].get(k)
         )
-        has_hour = bool(chart["pillars"].get("hour")) and not chart.get("unknownHour", False)
         pillar_scope = "四柱" if has_hour else "三柱"
         day_p = chart["pillars"]["day"]
         c.draw_header_chrome(
@@ -982,15 +1000,42 @@ class BaziRenderer:
             right_bot=f"喜用：{'/'.join(chart['yongShen']['xiWuxing'])}  |  忌：{'/'.join(chart['yongShen']['jiWuxing'])}",
         )
 
+        if not has_hour:
+            c.rect(
+                (54, 256, 1026, 298),
+                fill=mix(CINNABAR, PANEL_BG, 0.90),
+                outline=mix(CINNABAR, BORDER_CARD, 0.50),
+                width=1.0,
+                radius=6,
+            )
+            c.pill("缺时辰提醒", 70, 265, CINNABAR, size=13, height=24, bold=True)
+            c.text(
+                "未提供出生时刻（当前按三柱推演），部分时柱技法已跳过，评分准度有所下降",
+                172,
+                277,
+                15,
+                CINNABAR,
+                family="sans",
+                weight=500,
+                anchor="lm",
+                max_width=840,
+            )
+
         # Panel 01: Golden Left-Ring + Right-Radar Composition
         c.card(54, p1_top, 1026, p1_bot, fill=PANEL_BG, outline=BORDER_CARD, radius=8)
         c.section_heading(
             "01", "原局综合指数与六维象限", "环形罗盘综合评分 · 六维蛛网雷达", 78, p1_top + 18, 1002
         )
 
-        c.line(636, 326, 636, 578, BORDER_INNER, width=1.0)
+        c.line(636, 326 + warn_offset, 636, 578 + warn_offset, BORDER_INNER, width=1.0)
         c.draw_score_ring(
-            172, 444, 74, ov["avgScore"], ov["level"], sub_label="/100", ring_width=11
+            172,
+            444 + warn_offset,
+            74,
+            ov["avgScore"],
+            ov["level"],
+            sub_label="/100",
+            ring_width=11,
         )
 
         tx = 280
@@ -1000,7 +1045,15 @@ class BaziRenderer:
             f"{chart['pattern']['name']}"
         )
         c.text(
-            summary_title, tx, 344, 19, INK, family="serif", weight=700, anchor="lm", max_width=tw
+            summary_title,
+            tx,
+            344 + warn_offset,
+            19,
+            INK,
+            family="serif",
+            weight=700,
+            anchor="lm",
+            max_width=tw,
         )
 
         strength_line = (
@@ -1010,7 +1063,7 @@ class BaziRenderer:
         c.text(
             strength_line,
             tx,
-            376,
+            376 + warn_offset,
             15,
             INK_SUB,
             family="sans",
@@ -1028,7 +1081,7 @@ class BaziRenderer:
         c.text(
             good_str,
             tx,
-            412,
+            412 + warn_offset,
             15,
             JADE if top_good else INK_SUB,
             family="sans",
@@ -1039,7 +1092,7 @@ class BaziRenderer:
         c.text(
             warn_str,
             tx,
-            438,
+            438 + warn_offset,
             15,
             CINNABAR if top_warn else INK_MUTED,
             family="sans",
@@ -1051,7 +1104,7 @@ class BaziRenderer:
         th = chart["yongShen"]["tiaoHou"]
         th_col = JADE if th.get("satisfied") else GOLD
         th_lines = _wrap_text(c, th["note"], tw - 28, "sans", 14, 400, max_lines=2)
-        box_top = 468
+        box_top = 468 + warn_offset
         box_bot = box_top + 42 + len(th_lines) * 24 + 8
         c.rect(
             (tx, box_top, tx + tw, box_bot),
@@ -1083,7 +1136,7 @@ class BaziRenderer:
                 anchor="lm",
             )
 
-        c.draw_radar_chart(831, 456, 92, DIM_DEFS, ov["scores"])
+        c.draw_radar_chart(831, 456 + warn_offset, 92, DIM_DEFS, ov["scores"])
 
         c.section_heading(
             "02",
@@ -1613,3 +1666,742 @@ class BaziRenderer:
 
         canvas.draw_footer("BAZI · /八字 今日", "岁时雅笺 · 仅呈今日运势评分")
         return canvas.to_png_bytes()
+
+    def render_help_card(self) -> bytes:
+        """Render the large-font minimalist Song-style help guide card for `/八字`."""
+        sections = [
+            (
+                "绑定与排盘",
+                JADE,
+                [
+                    ("/八字 绑定 199012031030 男", "绑定生辰，生成原局流通图"),
+                    ("/八字 200108231230", "临时排盘，干支流通与大运流年"),
+                    ("/八字 我的  ·  /八字 解绑", "查看或删除绑定（隐藏原生日）"),
+                ],
+            ),
+            (
+                "运势与评分",
+                CINNABAR,
+                [
+                    ("/八字 评分", "原局综合评分（可附他人八字）"),
+                    ("/八字 大运", "绑定日主当前大运与十年流年"),
+                    ("/八字 今年  /  /八字 2026", "流年与关联大运对比评分"),
+                    ("/八字 今日", "今日综合评分与宜忌雅笺"),
+                ],
+            ),
+            (
+                "更多用法",
+                GOLD,
+                [
+                    ("/八字日报 开 | 关 | 状态", "群管开关每日 08:00 日报图"),
+                    ("/八字 help  ·  /八字 此刻", "纯文本帮助 / 当前时刻四柱"),
+                ],
+            ),
+        ]
+
+        card_x1, card_x2 = 54, 1026
+        card_y1 = 264
+        top_pad = 34
+        sec_title_h = 46
+        row_h = 62
+        sec_gap = 26
+        inner_h = (
+            top_pad
+            + sum(sec_title_h + len(rows) * row_h for _, _, rows in sections)
+            + (len(sections) - 1) * (sec_gap * 2)
+            + 24
+        )
+        card_y2 = card_y1 + inner_h
+        total_h = round(card_y2 + 106)
+
+        c = self._new_canvas(total_h)
+        c.draw_song_frame()
+        c.draw_ink_mountains(244)
+
+        c.rect((54, 46, 100, 92), fill=CINNABAR, radius=3)
+        c.rect((57, 49, 97, 89), fill=None, outline="#F6E9DE", width=0.8, radius=2)
+        c.text("八", 77, 59, 17, PANEL_BG, family="serif", weight=700, anchor="mm")
+        c.text("字", 77, 79, 17, PANEL_BG, family="serif", weight=700, anchor="mm")
+        c.line(114, 54, 114, 84, GOLD, width=1.4)
+        c.text("BAZI · 子平八字", 128, 57, 19, JADE, family="sans", weight=600)
+        c.text("使用指南", 1026, 57, 19, INK_MUTED, align="right", family="sans", weight=500)
+
+        c.text("八字指南", 54, 110, 66, INK, family="serif", weight=700)
+        c.text(
+            "子平八字排盘 · 运势评分 · 干支日报", 56, 196, 22, INK_SUB, family="sans", weight=400
+        )
+        c.text("仅支持阳历生辰", 1026, 152, 22, INK_SUB, align="right", family="sans", weight=500)
+        c.text(
+            "别名 /干支 · /干支纪时法 等效",
+            1026,
+            194,
+            21,
+            JADE,
+            align="right",
+            family="sans",
+            weight=500,
+        )
+
+        c.line(54, 244, 1026, 244, BORDER_OUTER, width=1.0)
+        c.line(54, 244, 156, 244, CINNABAR, width=2.8)
+
+        c.rect(
+            (card_x1, card_y1, card_x2, card_y2),
+            fill=PANEL_BG,
+            outline=BORDER_CARD,
+            width=1.2,
+            radius=8,
+        )
+
+        y = card_y1 + top_pad
+        cmd_x1 = 82
+        cmd_x2 = 496
+        desc_x = 522
+        desc_max_w = 998 - desc_x
+
+        for sec_idx, (sec_title, accent, rows) in enumerate(sections):
+            c.rect((cmd_x1, y + 4, cmd_x1 + 5, y + 34), fill=accent, radius=2)
+            c.text(sec_title, cmd_x1 + 18, y + 19, 30, INK, family="serif", weight=700, anchor="lm")
+            y += sec_title_h
+
+            for cmd_text, desc_text in rows:
+                c.rect((cmd_x1, y + 6, cmd_x2, y + 54), fill=PANEL_SUBTLE, radius=6)
+                c.text(
+                    cmd_text,
+                    cmd_x1 + 16,
+                    y + 30,
+                    22,
+                    accent,
+                    family="sans",
+                    weight=600,
+                    anchor="lm",
+                    max_width=(cmd_x2 - cmd_x1 - 32),
+                )
+                c.text(
+                    desc_text,
+                    desc_x,
+                    y + 30,
+                    22,
+                    INK,
+                    family="sans",
+                    weight=400,
+                    anchor="lm",
+                    max_width=desc_max_w,
+                )
+                y += row_h
+
+            if sec_idx < len(sections) - 1:
+                sep_y = y + sec_gap - 6
+                c.rect((cmd_x1, sep_y, 998, sep_y + 1), fill=BORDER_INNER)
+                y += sec_gap * 2
+
+        c.text(
+            "北京时间 UTC+8 · 立春换年 · 传统文化日常参考",
+            c.w / 2,
+            card_y2 + 32,
+            19,
+            INK_MUTED,
+            family="sans",
+            weight=400,
+            anchor="mm",
+        )
+        c.draw_footer("BAZI · /八字", "子平八字排盘与干支纪时")
+        return c.to_png_bytes()
+
+    def _draw_luck_strip_table(
+        self,
+        c: ArtCanvas,
+        y_top: float,
+        title_chars: tuple[str, str],
+        items: list[dict],
+        *,
+        is_dayun: bool,
+        active_idx: int = -1,
+        current_year: int = 0,
+        accent: str = JADE,
+    ) -> float:
+        """Render horizontal 10-column Dayun or Liunian table in Song style."""
+        row_h = 164 if is_dayun else 150
+        y_bot = y_top + row_h
+        c.card(54, y_top, 1026, y_bot, fill=PANEL_BG, outline=BORDER_CARD, radius=8)
+
+        # Left vertical label strip
+        c.rect((54, y_top, 120, y_bot), fill=PANEL_SUBTLE, outline=None, radius=8)
+        c.rect((108, y_top, 120, y_bot), fill=PANEL_SUBTLE, outline=None)
+        c.line(120, y_top + 10, 120, y_bot - 10, BORDER_INNER, width=1.0)
+        c.text(
+            title_chars[0],
+            87,
+            y_top + row_h * 0.36,
+            24,
+            accent,
+            family="serif",
+            weight=700,
+            anchor="mm",
+        )
+        c.text(
+            title_chars[1],
+            87,
+            y_top + row_h * 0.64,
+            24,
+            accent,
+            family="serif",
+            weight=700,
+            anchor="mm",
+        )
+
+        cols = items[:10]
+        if not cols:
+            c.text("暂无数据", 573, y_top + row_h / 2, 16, INK_MUTED, anchor="mm")
+            return y_bot
+
+        grid_x1, grid_x2 = 128, 1018
+        col_w = (grid_x2 - grid_x1) / len(cols)
+
+        for i, item in enumerate(cols):
+            cx1 = grid_x1 + i * col_w
+            cx2 = cx1 + col_w
+            cx = (cx1 + cx2) / 2
+            is_active = (i == active_idx) if is_dayun else (item.get("year") == current_year)
+
+            if is_active:
+                c.rect(
+                    (cx1 + 2, y_top + 6, cx2 - 2, y_bot - 6),
+                    fill=mix(accent, PANEL_BG, 0.89),
+                    outline=mix(accent, PANEL_BG, 0.55),
+                    width=1.0,
+                    radius=6,
+                )
+                c.line(cx1 + 14, y_top + 6, cx2 - 14, y_top + 6, accent, width=2.4)
+            elif i > 0:
+                c.line(cx1, y_top + 14, cx1, y_bot - 14, BORDER_INNER, width=0.7)
+
+            if is_dayun:
+                yr_txt = str(item.get("startYear", ""))
+                age_txt = (
+                    f"{item.get('startAge', '')}~{item.get('endAge', '')}岁"
+                    if item.get("isChildLimit")
+                    else f"{item.get('startAge', '')}岁"
+                )
+                c.text(
+                    yr_txt,
+                    cx,
+                    y_top + 22,
+                    14,
+                    accent if is_active else INK_SUB,
+                    family="sans",
+                    weight=600 if is_active else 500,
+                    anchor="mm",
+                )
+                c.text(
+                    age_txt, cx, y_top + 41, 13, INK_MUTED, family="sans", weight=400, anchor="mm"
+                )
+                if item.get("isChildLimit"):
+                    c.text(
+                        "小", cx, y_top + 74, 24, INK_SUB, family="serif", weight=700, anchor="mm"
+                    )
+                    c.text(
+                        "运", cx, y_top + 108, 24, INK_SUB, family="serif", weight=700, anchor="mm"
+                    )
+                    c.text(
+                        "童限",
+                        cx,
+                        y_top + 142,
+                        14,
+                        INK_MUTED,
+                        family="sans",
+                        weight=500,
+                        anchor="mm",
+                    )
+                else:
+                    sc_col = ELEMENT_COLORS.get(item.get("stemWuxing", ""), INK)
+                    bc_col = ELEMENT_COLORS.get(item.get("branchWuxing", ""), INK)
+                    c.text(
+                        item["stem"],
+                        cx - 9,
+                        y_top + 74,
+                        28,
+                        sc_col,
+                        family="serif",
+                        weight=700,
+                        anchor="mm",
+                    )
+                    c.text(
+                        item.get("stemTenGodShort", ""),
+                        cx + 18,
+                        y_top + 74,
+                        13,
+                        INK_SUB,
+                        family="sans",
+                        weight=500,
+                        anchor="mm",
+                    )
+                    c.text(
+                        item["branch"],
+                        cx - 9,
+                        y_top + 109,
+                        28,
+                        bc_col,
+                        family="serif",
+                        weight=700,
+                        anchor="mm",
+                    )
+                    c.text(
+                        item.get("branchMainTenGodShort", ""),
+                        cx + 18,
+                        y_top + 109,
+                        13,
+                        INK_SUB,
+                        family="sans",
+                        weight=500,
+                        anchor="mm",
+                    )
+                    c.text(
+                        item.get("diShi", ""),
+                        cx,
+                        y_top + 143,
+                        14,
+                        accent if is_active else INK_SUB,
+                        family="sans",
+                        weight=500,
+                        anchor="mm",
+                    )
+            else:
+                yr_txt = str(item.get("year", ""))
+                c.text(
+                    yr_txt,
+                    cx,
+                    y_top + 24,
+                    15,
+                    accent if is_active else INK_SUB,
+                    family="sans",
+                    weight=700 if is_active else 500,
+                    anchor="mm",
+                )
+                sc_col = ELEMENT_COLORS.get(item.get("stemWuxing", ""), INK)
+                bc_col = ELEMENT_COLORS.get(item.get("branchWuxing", ""), INK)
+                c.text(
+                    item["stem"],
+                    cx - 9,
+                    y_top + 60,
+                    28,
+                    sc_col,
+                    family="serif",
+                    weight=700,
+                    anchor="mm",
+                )
+                c.text(
+                    item.get("stemTenGodShort", ""),
+                    cx + 18,
+                    y_top + 60,
+                    13,
+                    INK_SUB,
+                    family="sans",
+                    weight=500,
+                    anchor="mm",
+                )
+                c.text(
+                    item["branch"],
+                    cx - 9,
+                    y_top + 96,
+                    28,
+                    bc_col,
+                    family="serif",
+                    weight=700,
+                    anchor="mm",
+                )
+                c.text(
+                    item.get("branchMainTenGodShort", ""),
+                    cx + 18,
+                    y_top + 96,
+                    13,
+                    INK_SUB,
+                    family="sans",
+                    weight=500,
+                    anchor="mm",
+                )
+                c.text(
+                    item.get("diShi", ""),
+                    cx,
+                    y_top + 130,
+                    14,
+                    accent if is_active else INK_SUB,
+                    family="sans",
+                    weight=500,
+                    anchor="mm",
+                )
+                if is_active:
+                    dr = 3.0 * SCALE
+                    c.draw.ellipse(
+                        (
+                            cx * SCALE - dr,
+                            (y_top + 143) * SCALE - dr,
+                            cx * SCALE + dr,
+                            (y_top + 143) * SCALE + dr,
+                        ),
+                        fill=rgb(accent),
+                    )
+        return y_bot
+
+    def render_paipan_card(self, bundle: dict) -> bytes:
+        """Render pure Bazi charting card: 4 pillars + five-element flow + Dayun + active Liunian."""
+        chart = bundle["natal_chart"]
+        graph = bundle["natal_graph"]
+        has_hour = bool(chart["pillars"].get("hour")) and not chart.get("unknownHour", False)
+
+        p1_top = 258
+        p1_bot = 858
+        dayun_top = p1_bot + 18
+        dayun_bot = dayun_top + 164
+        liunian_top = dayun_bot + 14
+        liunian_bot = liunian_top + 150
+        height = liunian_bot + 72
+
+        c = self._new_canvas(height)
+        gender_cn = "乾造" if chart["gender"] == "male" else "坤造"
+        sa = chart["startAgeInfo"]
+        dir_cn = "顺排" if sa["isForward"] else "逆排"
+        cur_dy = bundle.get("active_dayun")
+        cur_dy_txt = "童限" if not cur_dy or cur_dy.get("isChildLimit") else f"{cur_dy['ganZhi']}运"
+
+        c.draw_header_chrome(
+            badge="专业排盘 · 干支流通",
+            title_main="子平排盘",
+            title_pill=gender_cn,
+            title_color=INK,
+            subtitle=(
+                f"{chart['dayMaster']}{chart['dayMasterWuxing']}日主 · {chart['pattern']['name']} · "
+                f"{bundle['current_age']}岁 · {cur_dy_txt}"
+            ),
+            right_top=f"农历{chart['lunarText']}",
+            right_mid=f"{sa['years']}岁{sa['months']}月起运（{dir_cn}）",
+            right_bot="四柱齐全" if has_hour else "缺时辰（时柱以 * 占位）",
+        )
+
+        # Panel 01: Professional Four-Pillar Table + Flow Arrows
+        c.card(54, p1_top, 1026, p1_bot, fill=PANEL_BG, outline=BORDER_CARD, radius=8)
+        c.section_heading(
+            "01",
+            "四柱干支与五行流通",
+            "天干生克 · 地支流转 · 藏干与神运全览",
+            78,
+            p1_top + 16,
+            1002,
+        )
+
+        label_x = 112
+        col_centers = [248, 456, 664, 872]
+        cols_order = ("year", "month", "day", "hour")
+        col_titles = ("年柱", "月柱", "日柱", "时柱")
+
+        # Day pillar subtle highlight
+        c.rect((col_centers[2] - 88, 304, col_centers[2] + 88, 774), fill="#EDF2EA", radius=6)
+        c.line(col_centers[2] - 60, 304, col_centers[2] + 60, 304, JADE, width=2.2)
+
+        # Table header row
+        c.text("日期", label_x, 324, 15, INK_MUTED, family="sans", weight=500, anchor="mm")
+        for idx, title in enumerate(col_titles):
+            c.text(
+                title,
+                col_centers[idx],
+                324,
+                16,
+                JADE if idx == 2 else INK_SUB,
+                family="sans",
+                weight=600 if idx == 2 else 500,
+                anchor="mm",
+            )
+        c.line(78, 342, 1002, 342, BORDER_INNER, width=1.0)
+
+        # Left attribute labels
+        c.text("主星", label_x, 364, 15, INK_MUTED, anchor="mm")
+        c.text("天干", label_x, 414, 15, INK_MUTED, anchor="mm")
+        c.text("地支", label_x, 514, 15, INK_MUTED, anchor="mm")
+        c.text("藏干", label_x, 594, 15, INK_MUTED, anchor="mm")
+
+        attr_rows = [("星运", "diShi"), ("自坐", "ziZuo"), ("空亡", "xunKong"), ("纳音", "nayin")]
+        attr_y0 = 664
+        attr_rh = 27
+        for r_idx, (r_label, _) in enumerate(attr_rows):
+            ry = attr_y0 + r_idx * attr_rh
+            if r_idx % 2 == 0:
+                c.rect((78, ry - 13, 1002, ry + 13), fill=PANEL_SUBTLE, radius=3)
+            c.text(r_label, label_x, ry, 15, INK_MUTED, anchor="mm")
+
+        stem_y = 414
+        branch_y = 514
+        pillar_objs = [chart["pillars"].get(k) for k in cols_order]
+
+        for idx, pobj in enumerate(pillar_objs):
+            cx = col_centers[idx]
+            if pobj is None:
+                c.text("*", cx, 364, 18, INK_MUTED, anchor="mm")
+                c.text("*", cx, stem_y, 26, INK_MUTED, anchor="mm")
+                c.text("*", cx, branch_y, 26, INK_MUTED, anchor="mm")
+                c.text("**", cx, 594, 16, INK_MUTED, anchor="mm")
+                for r_idx in range(len(attr_rows)):
+                    c.text("*", cx, attr_y0 + r_idx * attr_rh, 15, INK_MUTED, anchor="mm")
+                continue
+
+            is_day = idx == 2
+            star_txt = (
+                ("元男" if chart["gender"] == "male" else "元女") if is_day else pobj["tenGod"]
+            )
+            c.text(
+                star_txt,
+                cx,
+                364,
+                16,
+                JADE if is_day else INK_SUB,
+                family="sans",
+                weight=600 if is_day else 500,
+                anchor="mm",
+            )
+
+            sc_col = ELEMENT_COLORS.get(pobj["stemWuxing"], INK)
+            bc_col = ELEMENT_COLORS.get(pobj["branchWuxing"], INK)
+            c.text(pobj["stem"], cx, stem_y, 50, sc_col, family="serif", weight=700, anchor="mm")
+            c.text(
+                pobj["branch"], cx, branch_y, 50, bc_col, family="serif", weight=700, anchor="mm"
+            )
+
+            # Vertical stem-branch relation arrow
+            _draw_swallowtail_arrow(
+                c, (cx, 448), (cx, 482), graph["vertical_edges"][idx], show_badge=True
+            )
+
+            # Horizontal arrows to next pillar if present
+            if idx < len(graph["columns"]) - 1 and idx < len(graph["stem_edges"]):
+                nx = col_centers[idx + 1]
+                _draw_swallowtail_arrow(
+                    c,
+                    (cx + 42, stem_y),
+                    (nx - 42, stem_y),
+                    graph["stem_edges"][idx],
+                    show_badge=True,
+                )
+                ann = graph.get("branch_annotations", [])
+                _draw_swallowtail_arrow(
+                    c,
+                    (cx + 42, branch_y),
+                    (nx - 42, branch_y),
+                    graph["branch_edges"][idx],
+                    show_badge=True,
+                    annotation=ann[idx] if idx < len(ann) else "",
+                )
+
+            # Hidden stems stacked cleanly
+            for h_idx, (hs, htg) in enumerate(zip(pobj["hiddenStems"], pobj["hiddenTenGods"])):
+                hy = 568 + h_idx * 26
+                hc = ELEMENT_COLORS.get(PRIMITIVES_STEM_WX(hs), INK_SUB)
+                c.text(hs, cx - 22, hy, 16, hc, family="serif", weight=700, anchor="mm")
+                c.text(htg, cx + 10, hy, 15, INK_SUB, family="sans", weight=400, anchor="mm")
+
+            for r_idx, (_, field_key) in enumerate(attr_rows):
+                ry = attr_y0 + r_idx * attr_rh
+                c.text(
+                    pobj.get(field_key, ""),
+                    cx,
+                    ry,
+                    15,
+                    INK if field_key in ("diShi", "nayin") else INK_SUB,
+                    family="sans",
+                    weight=500 if field_key == "diShi" else 400,
+                    anchor="mm",
+                )
+
+        # Flow summary & legend bar at bottom of Panel 01
+        c.line(78, 782, 1002, 782, BORDER_INNER, width=1.0)
+        c.text(
+            f"五行流通：{chart['natalFlow']['display_summary']}",
+            78,
+            806,
+            16,
+            JADE,
+            family="serif",
+            weight=700,
+            anchor="lm",
+            max_width=640,
+        )
+        comb_raw = graph.get("combinations", "") or "原局无干合支冲"
+        c.text(
+            comb_raw,
+            1002,
+            806,
+            14,
+            GOLD if graph.get("combinations") else INK_MUTED,
+            family="sans",
+            weight=500,
+            anchor="rm",
+            max_width=300,
+        )
+        c.text(
+            f"起运：{sa['years']}年{sa['months']}月{sa['days']}天 · 交运：{sa['startSolar']} · 青绿箭头=生 · 朱砂箭头=克 · 虚线=同气",
+            78,
+            835,
+            14,
+            INK_MUTED,
+            family="sans",
+            weight=400,
+            anchor="lm",
+            max_width=924,
+        )
+
+        # Panel 02: Dayun horizontal table
+        self._draw_luck_strip_table(
+            c,
+            dayun_top,
+            ("大", "运"),
+            bundle.get("dayun_display_list", []),
+            is_dayun=True,
+            active_idx=bundle.get("active_dayun_index", 0),
+            accent=JADE,
+        )
+
+        # Panel 03: Active Dayun's Liunian horizontal table
+        self._draw_luck_strip_table(
+            c,
+            liunian_top,
+            ("流", "年"),
+            bundle.get("active_liunian_list", []),
+            is_dayun=False,
+            current_year=bundle.get("current_year", 0),
+            accent=CINNABAR,
+        )
+
+        c.draw_footer("BAZI · 子平排盘", "干支流通 · 大运流年全览（不含评分）")
+        return c.to_png_bytes()
+
+    def render_dayun_card(self, bundle: dict) -> bytes:
+        """Render current Dayun overview, six-dimension scores, 10-year Liunian, and techniques."""
+        chart = bundle["natal_chart"]
+        ov = bundle["overall_res"]
+        dy_res = bundle["dayun_res"]
+        cur_dy = bundle.get("active_dayun")
+        is_child = not cur_dy or cur_dy.get("isChildLimit")
+
+        badges = [
+            {"name": chart["pattern"]["name"], "level": "吉", "prefix": "主格", "primary": True}
+        ]
+        for b in bundle.get("dayun_badges", []):
+            badges.append({"name": b["shortName"], "level": b["level"], "prefix": b["layer"]})
+
+        badge_h = self._measure_badges(badges)
+        p1_top, p1_bot = 260, 588
+        ln_head_y = 614
+        ln_top = 650
+        ln_bot = ln_top + 150
+        badges_y = ln_bot + 24
+        badges_bot = badges_y + 74 + max(34, badge_h)
+        height = round(badges_bot + 74)
+
+        c = self._new_canvas(height)
+        pillars_str = " ".join(
+            chart["pillars"][k]["ganZhi"]
+            for k in ("year", "month", "day", "hour")
+            if chart["pillars"].get(k)
+        )
+        xi_str = " / ".join(chart["yongShen"]["xiWuxing"])
+        dy_delta = dy_res["avgScore"] - ov["avgScore"]
+
+        if is_child:
+            title_main = "童限阶段"
+            title_pill = f"{cur_dy['startYear']}–{cur_dy['endYear']}" if cur_dy else "未起大运"
+            title_col = GOLD
+            sub = f"当前{bundle['current_age']}岁 · 尚未交入大运，依原局底盘推演"
+            r_bot = "原局底盘承托"
+        else:
+            title_main = f"{cur_dy['ganZhi']}大运"
+            title_pill = f"{cur_dy['startYear']}–{cur_dy['endYear']}"
+            title_col = ELEMENT_COLORS.get(cur_dy.get("stemWuxing", ""), JADE)
+            sub = (
+                f"当前{bundle['current_age']}岁（{cur_dy['startAge']}–{cur_dy['endAge']}岁） · "
+                f"大运 {cur_dy['tenGod']} / 星运{cur_dy['diShi']}"
+            )
+            r_bot = f"大运干{cur_dy['stem']}({cur_dy['stemWuxing']}) 支{cur_dy['branch']}({cur_dy['branchWuxing']})"
+
+        c.draw_header_chrome(
+            badge="当前大运 · 运势详览",
+            title_main=title_main,
+            title_pill=title_pill,
+            title_color=title_col,
+            subtitle=sub,
+            right_top=f"{chart['pillars']['day']['ganZhi']}日柱 · 喜用 {xi_str}",
+            right_mid=f"原局：{pillars_str}",
+            right_bot=r_bot,
+        )
+
+        # Panel 01: Ring + 6-dimension Dayun breakdown
+        c.card(54, p1_top, 1026, p1_bot, fill=PANEL_BG, outline=BORDER_CARD, radius=8)
+        c.section_heading(
+            "01",
+            "当前大运综合指数与六维评分",
+            f"较原局底盘（{ov['avgScore']}分）对照",
+            78,
+            p1_top + 18,
+            1002,
+        )
+
+        c.draw_score_ring(
+            168, 418, 66, dy_res["avgScore"], dy_res["level"], sub_label="/100", ring_width=10
+        )
+        d_txt = _format_delta(dy_delta, "较原局")
+        d_col = _delta_color(dy_delta)
+        dw = c.text_width(d_txt, "sans", 14, 600) + 24
+        c.pill(d_txt, 168 - dw / 2, 526, d_col, size=14, height=28, bold=True)
+
+        c.line(276, 326, 276, 564, BORDER_INNER, width=1.0)
+
+        bar_x1, bar_x2 = 418, 816
+        for idx, (key, label) in enumerate(DIM_DEFS):
+            ry = 334 + idx * 40
+            if idx % 2 == 0:
+                c.rect((296, ry - 4, 1004, ry + 28), fill=PANEL_SUBTLE, radius=4)
+            sc = dy_res["scores"][key]
+            base_sc = ov["scores"][key]
+            diff = sc - base_sc
+            c.text(label, 310, ry + 12, 16, INK, family="serif", weight=700, anchor="lm")
+            c.draw_gradient_bar(bar_x1, ry + 7, bar_x2, ry + 17, sc)
+            c.text(
+                f"{sc}分",
+                884,
+                ry + 12,
+                17,
+                score_color(sc),
+                family="serif",
+                weight=800,
+                anchor="rm",
+            )
+            diff_str = _format_delta(diff)
+            c.pill(diff_str, 910, ry - 1, _delta_color(diff), size=13, height=25, bold=True)
+
+        # Panel 02: 10-year Liunian strip inside this Dayun
+        c.section_heading(
+            "02",
+            "本步大运十年流年速览",
+            f"朱砂高亮为今年（{bundle['current_year']}）",
+            54,
+            ln_head_y,
+            1026,
+        )
+        self._draw_luck_strip_table(
+            c,
+            ln_top,
+            ("流", "年"),
+            bundle.get("active_liunian_list", []),
+            is_dayun=False,
+            current_year=bundle.get("current_year", 0),
+            accent=CINNABAR,
+        )
+
+        # Panel 03: Stratified pattern & technique seals
+        c.draw_badges_panel(
+            badges_y,
+            "03",
+            "原局与大运激活技法",
+            "可用 /八字 今年 查看流年与大运对照",
+            badges,
+        )
+
+        c.draw_footer("BAZI · /八字 大运", "子平八字通用计算 · 当前大运详览")
+        return c.to_png_bytes()
