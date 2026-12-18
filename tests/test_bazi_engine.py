@@ -1,0 +1,129 @@
+from datetime import date, datetime
+
+import pytest
+from astrbot_plugin_ganzhi.bazi_engine import (
+    DIM_DEFS,
+    RULES,
+    build_natal_report,
+    build_today_report,
+    build_year_report,
+    calculate_bazi,
+    evaluate_all_rules,
+    format_bazi_text,
+)
+from astrbot_plugin_ganzhi.calendar_core import BEIJING, parse_profile
+
+
+@pytest.mark.parametrize(
+    "raw,expected_date,expected_time,expected_gender,expected_unknown",
+    [
+        ("19900515 10:30 男", "1990-05-15", "10:30", "male", False),
+        ("1990-05-15 10:30 女", "1990-05-15", "10:30", "female", False),
+        ("男 10:30 19900515", "1990-05-15", "10:30", "male", False),
+        ("19900515 10点 乾", "1990-05-15", "10:00", "male", False),
+        ("19900515 巳时 坤", "1990-05-15", "10:00", "female", False),
+        ("19900515 子时 男", "1990-05-15", "00:00", "male", False),
+        ("19900515 男", "1990-05-15", "", "male", True),
+        ("19900515 10:30", "1990-05-15", "10:30", "", False),
+    ],
+)
+def test_parse_profile_flexible_birth_formats_and_roundtrip(
+    raw, expected_date, expected_time, expected_gender, expected_unknown
+):
+    prof = parse_profile(raw, today=date(2026, 12, 18))
+    assert prof.source == "birthday"
+    assert prof.birth_date == expected_date
+    assert prof.birth_time == expected_time
+    assert prof.gender == expected_gender
+    assert prof.unknown_hour is expected_unknown
+    assert parse_profile(prof.value, today=date(2026, 12, 18)) == prof
+
+
+def test_rules_loaded_and_require_hour_skipped_when_unknown_hour():
+    assert len(RULES) == 28
+    require_hour_ids = {r["id"] for r in RULES if r.get("requireHour")}
+    assert require_hour_ids == {"rule_ri_lu_gui_shi", "rule_shi_shang_pian_guan"}
+
+    # 丙日生于1990-05-21 10:00（癸巳时）：四柱命中「日禄归时」，缺时辰时自动跳过 requireHour 规则
+    chart_4 = calculate_bazi(year=1990, month=5, day=21, hour=10, minute=0, unknown_hour=False)
+    chart_3 = calculate_bazi(year=1990, month=5, day=21, unknown_hour=True)
+    assert chart_3["pillars"]["hour"] is None
+    matched_4 = {r["id"] for r in evaluate_all_rules(chart_4)}
+    matched_3 = {r["id"] for r in evaluate_all_rules(chart_3)}
+    assert "rule_ri_lu_gui_shi" in matched_4
+    assert not (matched_3 & require_hour_ids)
+    # Also verify 3-pillar graph dimensions
+    prof_3 = parse_profile("19900515 男", today=date(2026, 12, 18))
+    natal_3 = build_natal_report(prof_3)
+    assert natal_3["natal_chart"]["unknownHour"] is True
+    assert len(natal_3["natal_graph"]["columns"]) == 3
+    assert len(natal_3["natal_graph"]["stem_edges"]) == 2
+    assert len(natal_3["natal_graph"]["branch_annotations"]) == 2
+
+
+def test_four_pillar_natal_year_and_child_limit_reports():
+    prof = parse_profile("19900515 10:30 男", today=date(2026, 12, 18))
+    natal = build_natal_report(prof)
+    pillars = [
+        natal["natal_chart"]["pillars"][k]["ganZhi"] for k in ("year", "month", "day", "hour")
+    ]
+    assert pillars == ["庚午", "辛巳", "庚辰", "辛巳"]
+    assert set(natal["overall_res"]["scores"]) == {k for k, _ in DIM_DEFS}
+
+    yr_2026 = build_year_report(prof, 2026)
+    assert yr_2026["target_year"] == 2026
+    assert yr_2026["year_chart"]["selectedDayun"]["ganZhi"] == "甲申"
+    assert yr_2026["year_chart"]["selectedLiunian"]["ganZhi"] == "丙午"
+    assert {b["layer"] for b in yr_2026["year_badges"]} <= {"原局", "大运", "当年"}
+
+    # 童限年份（1990 出生，1997 起运，1992 为童限）
+    yr_1992 = build_year_report(prof, 1992)
+    assert yr_1992["target_year"] == 1992
+    assert yr_1992["year_chart"]["selectedDayun"] is None
+    assert yr_1992["dayun_res"]["avgScore"] == yr_1992["overall_res"]["avgScore"]
+    assert yr_1992["year_chart"]["selectedLiunian"]["year"] == 1992
+
+    with pytest.raises(ValueError):
+        build_year_report(prof, 1989)
+
+
+def test_zi_vs_midnight_boundary_and_today_isolation():
+    prof_late = parse_profile("1988-02-15 23:30 男", today=date(2026, 12, 18))
+    assert (
+        build_natal_report(prof_late, "midnight")["natal_chart"]["pillars"]["day"]["ganZhi"]
+        == "庚子"
+    )
+    assert build_natal_report(prof_late, "zi")["natal_chart"]["pillars"]["day"]["ganZhi"] == "辛丑"
+
+    prof = parse_profile("19900515 10:30 男", today=date(2026, 12, 18))
+    today_bundle = build_today_report(prof, datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING))
+    assert "dayun_res" not in today_bundle
+    assert "year_res" not in today_bundle
+    assert "month_res" not in today_bundle
+    assert today_bundle["today_info"]["dayGZ"] == "丙寅"
+    assert today_bundle["today_info"]["dayGod"] == "七杀"
+
+    today_txt = format_bazi_text("today", today_bundle)
+    assert "1990-05-15" not in today_txt and "19900515" not in today_txt
+    for forbidden in ("大运", "流年", "流月"):
+        assert forbidden not in today_txt
+
+    for mode, bdl in (
+        ("bind", build_natal_report(prof)),
+        ("overall", build_natal_report(prof)),
+        ("year", build_year_report(prof, 2026)),
+        ("year", build_year_report(prof, 1992)),
+    ):
+        txt = format_bazi_text(mode, bdl)
+        assert "1990-05-15" not in txt and "19900515" not in txt
+
+
+def test_non_birthday_profile_rejected_in_bazi_reports():
+    for raw in ("辛巳", "辛"):
+        prof = parse_profile(raw)
+        with pytest.raises(ValueError, match="绑定阳历生日"):
+            build_natal_report(prof)
+        with pytest.raises(ValueError, match="绑定阳历生日"):
+            build_year_report(prof, 2026)
+        with pytest.raises(ValueError, match="绑定阳历生日"):
+            build_today_report(prof, datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING))

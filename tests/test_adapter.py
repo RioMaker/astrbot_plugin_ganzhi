@@ -21,13 +21,124 @@ async def test_binding_persists_and_temporary_input_does_not_overwrite():
     ctx, e = Context(), Event()
     plugin = GanzhiPlugin(ctx, {})
     result = await command(plugin, e, "绑定 20010319")
-    assert "辛巳" in result[0] and e.stopped
+    assert e.stopped
+    assert [item.type for item in result[0]] == ["plain", "image"]
+    assert "辛巳" in result[0][0].text
+    assert "2001-03-19" not in result[0][0].text and "20010319" not in result[0][0].text
+    assert result[0][1].data.startswith(b"\x89PNG")
     assert (await plugin._report(capture(e)))["personal"]["master"] == "辛"
     assert (await plugin._report(capture(e), "甲子"))["personal"]["master"] == "甲"
     reloaded = GanzhiPlugin(Context(ctx.db), {})
     assert (await reloaded._profile(capture(e))).day_pillar == "辛巳"
+
+    full_res = await command(reloaded, e, "绑定 19900515 10:30 男")
+    assert [item.type for item in full_res[0]] == ["plain", "image"]
+    assert "庚辰" in full_res[0][0].text
+    assert "1990-05-15" not in full_res[0][0].text and "19900515" not in full_res[0][0].text
+    assert full_res[0][1].data.startswith(b"\x89PNG")
+
+    reloaded.bazi_renderer = None
+    fallback_res = await command(reloaded, e, "绑定 19900515 10:30 男")
+    assert [item.type for item in fallback_res[0]] == ["plain"]
+    assert "庚辰" in fallback_res[0][0].text
+    assert "1990-05-15" not in fallback_res[0][0].text
+
     assert "删除" in (await command(reloaded, e, "解绑"))[0]
     assert await reloaded._profile(capture(e)) is None
+
+
+async def test_my_and_single_pillar_bind_guidance():
+    plugin, e = GanzhiPlugin(Context(), {}), Event()
+    assert "尚未绑定" in (await command(plugin, e, "我的"))[0]
+
+    pillar_reply = (await command(plugin, e, "绑定 辛巳"))[0]
+    assert isinstance(pillar_reply, str) and "辛巳" in pillar_reply and "阳历生日" in pillar_reply
+    assert "辛巳" in (await command(plugin, e, "我的"))[0]
+
+    await command(plugin, e, "绑定 20010319")
+    my_3 = (await command(plugin, e, "我的"))[0]
+    assert "缺出生时刻（三柱模式）" in my_3 and "2001-03-19" not in my_3
+
+    await command(plugin, e, "绑定 19900515 10:30 女")
+    my_4 = (await command(plugin, e, "我的"))[0]
+    assert "已含出生时刻/性别（女）" in my_4 and "1990-05-15" not in my_4
+
+    assert "删除" in (await command(plugin, e, "解绑"))[0]
+    assert "尚未绑定" in (await command(plugin, e, "我的"))[0]
+
+
+async def test_bazi_score_year_and_today_commands():
+    plugin, e = GanzhiPlugin(Context(), {}), Event()
+    assert "尚未绑定" in (await command(plugin, e, "评分"))[0]
+
+    await command(plugin, e, "绑定 辛巳")
+    need_birth = (await command(plugin, e, "评分"))[0]
+    assert isinstance(need_birth, str) and "绑定阳历生日" in need_birth
+
+    # 3-pillar birthday binding works for /八字 评分
+    await command(plugin, e, "绑定 20010319")
+    score_3 = (await command(plugin, e, "评分"))[0]
+    assert [x.type for x in score_3] == ["image"] and score_3[0].data.startswith(b"\x89PNG")
+
+    # Full 4-pillar binding works for /八字 评分, /八字 2026, temporary /八字 2027, and /八字 今日
+    await command(plugin, e, "绑定 19900515 10:30 男")
+    score_4 = (await command(plugin, e, "评分"))[0]
+    assert [x.type for x in score_4] == ["image"] and score_4[0].data.startswith(b"\x89PNG")
+
+    year_2026 = (await command(plugin, e, "2026"))[0]
+    assert [x.type for x in year_2026] == ["image"] and year_2026[0].data.startswith(b"\x89PNG")
+
+    temp_2027 = (await command(plugin, e, "2027 19900515 10:30 女"))[0]
+    assert [x.type for x in temp_2027] == ["image"] and temp_2027[0].data.startswith(b"\x89PNG")
+    # Temporary argument must not overwrite persisted profile
+    assert (await plugin._profile(capture(e))).gender == "male"
+
+    today_img = (await command(plugin, e, "今日"))[0]
+    assert [x.type for x in today_img] == ["image"] and today_img[0].data.startswith(b"\x89PNG")
+
+    # Fallback text under today mode strictly hides Dayun / Liunian / Liumonth
+    plugin.bazi_renderer = None
+    today_txt = (await command(plugin, e, "今日"))[0]
+    assert [x.type for x in today_txt] == ["plain"]
+    assert "今日综合" in today_txt[0].text
+    for forbidden in ("大运", "流年", "流月", "1990-05-15", "19900515"):
+        assert forbidden not in today_txt[0].text
+
+
+async def test_analyze_tool_modes_and_privacy():
+    ctx, e = Context(), Event()
+    p = GanzhiPlugin(ctx, {})
+    await p._bind(capture(e), "19900515 10:30 男")
+
+    for mode, extra_kw in (
+        ("now", {}),
+        ("natal", {}),
+        ("score", {}),
+        ("year", {"year": "2026"}),
+        ("today", {}),
+    ):
+        ctx.sent.clear()
+        out = await p.analyze_tool(e, mode=mode, **extra_kw)
+        assert "1990-05-15" not in out and "19900515" not in out
+        assert len(ctx.sent) == 1
+        assert ctx.sent[0][1].chain[0].type == "image"
+        data = json.loads(out.split("\n", 1)[1])
+        if mode == "now":
+            assert "calculated" in data
+        else:
+            assert data["mode"] == mode
+            if mode == "year":
+                assert data["target_year"] == 2026
+            if mode == "today":
+                assert "today_info" in data
+                for hidden_key in (
+                    "dayun_res",
+                    "year_res",
+                    "month_res",
+                    "selectedDayun",
+                    "selectedLiunian",
+                ):
+                    assert hidden_key not in data
 
 
 async def test_profile_isolation_across_users_and_platform_instances():
@@ -244,7 +355,14 @@ async def test_daily_render_failure_sends_nothing_and_retries(monkeypatch, broke
 
 
 def test_aliases_and_tool_arg_contract():
-    assert GanzhiPlugin.ganzhi_command.command_meta["alias"] == {"干支纪年法", "干支纪时法"}
+    assert GanzhiPlugin.ganzhi_command.command_meta["name"] == "八字"
+    assert GanzhiPlugin.ganzhi_command.command_meta["alias"] == {"干支", "干支纪年法", "干支纪时法"}
+    assert GanzhiPlugin.daily_command.command_meta["name"] == "八字日报"
+    assert GanzhiPlugin.daily_command.command_meta["alias"] == {
+        "干支日报",
+        "干支纪年法日报",
+        "干支纪时法日报",
+    }
     for fn in (GanzhiPlugin.analyze_tool, GanzhiPlugin.profile_tool):
         params = set(inspect.signature(fn).parameters) - {"self", "event"}
         docs = set(re.findall(r"^\s+(\w+)\((?:string|boolean)\):", inspect.getdoc(fn), re.M))

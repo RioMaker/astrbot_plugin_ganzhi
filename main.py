@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 
@@ -11,35 +12,169 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.api.star import Context, Star, register
 from astrbot.core.star.filter.command import GreedyStr
 
+from .bazi_cards import BaziRenderer
+from .bazi_engine import (
+    build_natal_report,
+    build_today_report,
+    build_year_report,
+    format_bazi_text,
+)
 from .calendar_core import now_beijing, parse_profile, snapshot
 from .engine import agent_payload, build_report
 from .renderer import Renderer, compact_text
 from .scheduler import DailyScheduler
 
-HELP_TEXT = """ganzhi · 干支纪时与日主日运
-/干支：返回当前年、月、日、时四柱图片；已绑定则附日运和当前时辰宜忌。
-/干支 辛巳：临时按日柱分析。
-/干支 辛：也可只指定十天干日主。
-/干支 20010319：临时按阳历生日分析（也支持 2001-03-19）。
-/干支 绑定 20010319 或 /干支 绑定 辛巳：保存自己的资料。
-/干支 解绑：删除自己的绑定。
-/干支 我的：查看自己的绑定类型与日柱。
-/干支 help：帮助。
+HELP_TEXT = """ganzhi · 子平八字排盘与干支纪时
+/八字：返回当前年、月、日、时四柱图片；已绑定则附日运和当前时辰宜忌。
+/八字 绑定 19900515 10:30 男：绑定完整阳历生辰，自动生成原局五行流通图。
+/八字 绑定 20010319 或 /八字 绑定 辛巳：也可仅绑阳历日期（三柱模式）或单柱/日主。
+/八字 评分 [临时生辰]：查看原局综合指数与六维雷达评分图。
+/八字 2026 [临时生辰]：查看指定年份（1900–2100）流年与关联大运对比评分。
+/八字 今日 [临时生辰]：查看今日流日综合评分、六维表现与宜忌雅笺。
+/八字 辛巳 / /八字 辛 / /八字 20010319：临时按日柱、日主或生日查当前日运。
+/八字 我的：查看绑定日柱与生辰完整度（不回显阳历原日期）。
+/八字 解绑：删除自己的绑定。
+/八字 help：帮助。
 
-/干支日报 开|关|状态（也支持 /干支 日报 开|关|状态）
+/八字日报 开|关|状态（也支持 /八字 日报 开|关|状态）
 日报按当前群单独设置，默认关闭，每天北京时间 {daily_time} 播报，默认只发送图片。
 群主、群管理员、AstrBot 管理员可开关；包含五行流通与十天干日主简览。
 
-别名 /干支纪年法、/干支纪时法 与 /干支 完全等效，后面同样可带生日、日柱和子命令。
+别名 /干支、/干支纪年法、/干支纪时法 与 /八字 完全等效；/干支日报 等与 /八字日报 等效。
 生日默认且只接受阳历，不接受农历；临时分析不覆盖绑定。
 默认北京时间、立春换年、节气换月、零点换日；当前配置：{boundary}。
-精确到小时并标注两小时一个的时辰；缺少出生时刻时不补造出生时柱。
-宜忌来自内置参考文档的简化建议；请 AI 分析时，工具会返回完整参考。
-绑定按平台实例与用户保存；群内图片显示日柱，不显示生日原日期。"""
+缺出生时刻时不虚构时柱，按三柱模式排盘；群内图片与工具结果均隐藏完整阳历生日。"""
+
+_YEAR_CMD_RE = re.compile(r"^(?:19\d{2}|20\d{2}|2100)$")
 
 
 def field(obj, name, default=None):
     return obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
+
+
+def _compact_pillars(pillars: dict) -> dict:
+    return {
+        key: {
+            "ganZhi": p["ganZhi"],
+            "tenGod": p["tenGod"],
+            "diShi": p["diShi"],
+            "nayin": p["nayin"],
+            "hidden": [
+                {"stem": stem, "tenGod": tg}
+                for stem, tg in zip(p["hiddenStems"], p["hiddenTenGods"])
+            ],
+        }
+        for key, p in pillars.items()
+        if p
+    }
+
+
+def _compact_rules(rules: list[dict]) -> list[dict]:
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "shortName": r["shortName"],
+            "level": r["level"],
+            "explanation": r.get("explanation", ""),
+            "impact": r.get("impact", {}),
+        }
+        for r in rules
+    ]
+
+
+def _bazi_agent_payload(mode: str, bundle: dict) -> str:
+    """Return desensitized structured Bazi facts for LLM interpretation."""
+    chart = bundle["natal_chart"]
+    base = {
+        "mode": mode,
+        "birth_display": bundle["birth_display"],
+        "unknownHour": chart.get("unknownHour", False),
+        "pillars": _compact_pillars(chart["pillars"]),
+        "dayMaster": chart["dayMaster"],
+        "dayMasterWuxing": chart["dayMasterWuxing"],
+        "pattern": chart["pattern"],
+        "yongShen": chart["yongShen"],
+    }
+    if mode in {"natal", "score"}:
+        base.update(
+            {
+                "dayMasterStrength": chart["dayMasterStrength"],
+                "startAge": {
+                    "years": chart["startAgeInfo"]["years"],
+                    "months": chart["startAgeInfo"]["months"],
+                    "isForward": chart["startAgeInfo"]["isForward"],
+                },
+                "natalFlow": {
+                    "display_summary": chart["natalFlow"]["display_summary"],
+                    "relations": chart["natalFlow"]["relations"],
+                    "mechanisms": chart["natalFlow"]["mechanisms"],
+                },
+                "natalRelations": chart["natalRelations"],
+                "natal_rules": _compact_rules(bundle["natal_rules"]),
+                "overall_res": bundle["overall_res"],
+                "instruction": "依据原局四柱、喜用调候、五行流通与命中格局技法解读，不回显或推测原始阳历出生日期。",
+            }
+        )
+    elif mode == "year":
+        yc = bundle["year_chart"]
+        dy = yc["selectedDayun"]
+        ln = yc["selectedLiunian"]
+        base.update(
+            {
+                "target_year": bundle["target_year"],
+                "dayMasterStrength": chart["dayMasterStrength"],
+                "selectedDayun": (
+                    {
+                        "ganZhi": dy["ganZhi"],
+                        "startYear": dy["startYear"],
+                        "endYear": dy["endYear"],
+                        "tenGod": dy["tenGod"],
+                    }
+                    if dy
+                    else {"ganZhi": "童限", "isChildLimit": True}
+                ),
+                "selectedLiunian": {
+                    "year": ln["year"],
+                    "age": ln["age"],
+                    "ganZhi": ln["ganZhi"],
+                    "tenGod": ln["tenGod"],
+                },
+                "overall_res": bundle["overall_res"],
+                "dayun_res": bundle["dayun_res"],
+                "year_res": bundle["year_res"],
+                "year_badges": [
+                    {
+                        "id": b["id"],
+                        "name": b["name"],
+                        "shortName": b["shortName"],
+                        "level": b["level"],
+                        "layer": b["layer"],
+                        "explanation": b.get("explanation", ""),
+                    }
+                    for b in bundle["year_badges"]
+                ],
+                "instruction": "结合关联大运与目标年份流年的逐层得分变化与层级触发技法解读，不回显或推测原始阳历出生日期。",
+            }
+        )
+    elif mode == "today":
+        ti = bundle["today_info"]
+        base.update(
+            {
+                "today_info": {
+                    "date": ti["date"],
+                    "lunar": ti["lunar"],
+                    "dayGZ": ti["dayGZ"],
+                    "dayGod": ti["dayGod"],
+                    "advice": ti["advice"],
+                    "badges": ti["badges"],
+                    "all_rules": _compact_rules(ti["all_rules"]),
+                    "res": ti["res"],
+                },
+                "instruction": "仅围绕今日流日、今日十神主题、今日宜忌与今日维度得分解读，严禁提及大运、流年或流月评分。",
+            }
+        )
+    return json.dumps(base, ensure_ascii=False)
 
 
 @dataclass(frozen=True)
@@ -82,7 +217,7 @@ def capture(event):
     )
 
 
-@register("astrbot_plugin_ganzhi", "Rio", "干支纪时、日主日运与群日报", "0.3.1")
+@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.4.0")
 class GanzhiPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -98,13 +233,19 @@ class GanzhiPlugin(Star):
         self.timeout = max(5, min(120, int(config.get("ai_timeout_seconds", 45))))
         self.render_gate = asyncio.Semaphore(2)
         self.profile_lock = asyncio.Lock()
+        font_path = str(config.get("chart_font_path", "") or "")
         try:
-            self.renderer = Renderer(str(config.get("chart_font_path", "") or ""))
+            self.renderer = Renderer(font_path)
         except (OSError, ValueError) as exc:
             self.renderer = None
             logger.warning(
                 f"ganzhi 中文字体不可用，普通查询返回文字、日报无法出图：{type(exc).__name__}"
             )
+        try:
+            self.bazi_renderer = BaziRenderer(font_path)
+        except (OSError, ValueError) as exc:
+            self.bazi_renderer = None
+            logger.warning(f"ganzhi 八字宋韵渲染器不可用，八字指令将回退文字：{type(exc).__name__}")
         self.scheduler = DailyScheduler(
             self.get_kv_data,
             self.put_kv_data,
@@ -134,21 +275,47 @@ class GanzhiPlugin(Star):
             return parse_profile(stored["value"])
         except (ValueError, KeyError, TypeError):
             raise ValueError(
-                "已保存的日主资料无法读取，请使用 /干支 绑定 重新录入，或 /干支 解绑。"
+                "已保存的日主资料无法读取，请使用 /八字 绑定 重新录入，或 /八字 解绑。"
             ) from None
 
-    async def _bind(self, scope, content):
+    async def _bind_profile(self, scope, content):
         profile = parse_profile(content)
         if not scope.user_id:
             raise ValueError("无法识别当前用户。")
         async with self.profile_lock:
             await self.put_kv_data(scope.profile_key, profile.to_dict())
-        return f"已绑定你的{'阳历生日' if profile.source == 'birthday' else '日主资料'}，日柱/日主为 {profile.day_pillar}。以后直接 /干支 即可分析。"
+        if profile.birth_date:
+            hour_note = "缺出生时刻（三柱模式）" if profile.unknown_hour else "已含出生时刻"
+            confirm = (
+                f"已绑定你的阳历生日（{hour_note}），日柱为 {profile.day_pillar}。"
+                "以后可用 /八字 评分、/八字 2026、/八字 今日 或直接 /八字 查看分析。"
+            )
+        else:
+            confirm = (
+                f"已绑定你的日主资料，日柱/日主为 {profile.day_pillar}。"
+                "可随时补充阳历生日（如 /八字 绑定 19900515 10:30 男）解锁原局流通图与评分。"
+            )
+        return profile, confirm
+
+    async def _bind(self, scope, content):
+        _, confirm = await self._bind_profile(scope, content)
+        return confirm
 
     async def _unbind(self, scope):
         async with self.profile_lock:
             await self.delete_kv_data(scope.profile_key)
         return "已删除你的日主绑定。"
+
+    async def _resolve_bazi_profile(self, scope, content=""):
+        supplied = str(content or "").strip()
+        if supplied:
+            return parse_profile(supplied)
+        profile = await self._profile(scope)
+        if profile is None:
+            raise ValueError(
+                "尚未绑定生辰资料。请先用 /八字 绑定 YYYYMMDD [HH:MM] [男/女]，或在指令后附带阳历生辰。"
+            )
+        return profile
 
     async def _can_manage(self, scope):
         if scope.admin:
@@ -177,12 +344,12 @@ class GanzhiPlugin(Star):
 
     async def _daily_switch(self, scope, action):
         if not scope.group_id:
-            return "请在需要播报的群内使用 /干支日报 开|关|状态。"
+            return "请在需要播报的群内使用 /八字日报 开|关|状态。"
         if action in {"", "状态"}:
             row = await self.scheduler.status(scope.group_umo)
             return f"本群干支日报：{'开' if row.get('enabled') else '关'}；北京时间 {self.daily_time}。"
         if action not in {"开", "关"}:
-            return "格式：/干支日报 开|关|状态。"
+            return "格式：/八字日报 开|关|状态。"
         if not await self._can_manage(scope):
             return "仅群主、群管理员或 AstrBot 管理员可以设置本群日报。"
         await self.scheduler.set_enabled(scope.group_umo, action == "开")
@@ -210,9 +377,26 @@ class GanzhiPlugin(Star):
             raise RuntimeError("日报图片暂不可用")
         return [Plain("图片暂不可用，以下为文字内容：\n" + compact_text(report))]
 
-    @filter.command("干支", alias={"干支纪年法", "干支纪时法"})
+    async def _bazi_components(self, mode: str, bundle: dict):
+        if self.bazi_renderer is not None:
+            render_map = {
+                "natal": self.bazi_renderer.render_bind_natal_flow,
+                "score": self.bazi_renderer.render_score_overall,
+                "year": self.bazi_renderer.render_year_compare,
+                "today": self.bazi_renderer.render_today_score,
+            }
+            render_fn = render_map[mode]
+            try:
+                async with self.render_gate:
+                    png = await asyncio.to_thread(render_fn, bundle)
+                return [Image.fromBytes(png)]
+            except Exception as exc:
+                logger.warning(f"ganzhi 八字图片生成失败（{mode}）：{type(exc).__name__}")
+        return [Plain("图片暂不可用，以下为文字内容：\n" + format_bazi_text(mode, bundle))]
+
+    @filter.command("八字", alias={"干支", "干支纪年法", "干支纪时法"})
     async def ganzhi_command(self, event: AstrMessageEvent, content: GreedyStr):
-        """当前干支图片、阳历生日或日柱分析；help 查看绑定和日报指令。"""
+        """子平八字排盘、原局/流年/今日评分与当前干支图片；help 查看指令说明。"""
         scope, instant = capture(event), now_beijing()
         text = str(content or "").strip()
         event.stop_event()
@@ -223,21 +407,72 @@ class GanzhiPlugin(Star):
                 yield event.plain_result(await self._unbind(scope))
             elif text == "我的":
                 p = await self._profile(scope)
-                yield event.plain_result(
-                    f"已绑定日柱/日主：{p.day_pillar}（{'阳历生日换算' if p.source == 'birthday' else '直接指定'}）。"
-                    if p
-                    else "尚未绑定。用 /干支 绑定 20010319 或 /干支 绑定 辛巳。"
-                )
+                if not p:
+                    yield event.plain_result(
+                        "尚未绑定。用 /八字 绑定 19900515 10:30 男 或 /八字 绑定 辛巳。"
+                    )
+                elif p.birth_date:
+                    if p.unknown_hour:
+                        detail = "阳历生日换算 · 缺出生时刻（三柱模式）"
+                    else:
+                        gender_text = (
+                            "男"
+                            if p.gender == "male"
+                            else "女"
+                            if p.gender == "female"
+                            else "未指定"
+                        )
+                        detail = f"阳历生辰换算 · 已含出生时刻/性别（{gender_text}）"
+                    yield event.plain_result(f"已绑定日柱/日主：{p.day_pillar}（{detail}）。")
+                else:
+                    yield event.plain_result(
+                        f"已绑定日柱/日主：{p.day_pillar}（直接指定，可补充阳历生日解锁完整排盘与评分）。"
+                    )
             else:
                 parts = text.split(maxsplit=1)
-                if parts and parts[0] == "绑定":
-                    yield event.plain_result(
-                        await self._bind(scope, parts[1] if len(parts) > 1 else "")
+                head = parts[0] if parts else ""
+                tail = parts[1].strip() if len(parts) > 1 else ""
+                if head == "绑定":
+                    profile, confirm_text = await self._bind_profile(scope, tail)
+                    if profile.birth_date:
+                        natal_bundle = await asyncio.to_thread(
+                            build_natal_report, profile, self.boundary
+                        )
+                        if self.bazi_renderer is not None:
+                            try:
+                                async with self.render_gate:
+                                    png = await asyncio.to_thread(
+                                        self.bazi_renderer.render_bind_natal_flow, natal_bundle
+                                    )
+                                yield event.chain_result(
+                                    [Plain(confirm_text), Image.fromBytes(png)]
+                                )
+                                return
+                            except Exception as exc:
+                                logger.warning(f"ganzhi 原局流通图生成失败：{type(exc).__name__}")
+                        yield event.chain_result(
+                            [Plain(confirm_text + "\n" + format_bazi_text("natal", natal_bundle))]
+                        )
+                    else:
+                        yield event.plain_result(confirm_text)
+                elif head == "日报":
+                    yield event.plain_result(await self._daily_switch(scope, tail or "状态"))
+                elif head == "评分":
+                    profile = await self._resolve_bazi_profile(scope, tail)
+                    bundle = await asyncio.to_thread(build_natal_report, profile, self.boundary)
+                    yield event.chain_result(await self._bazi_components("score", bundle))
+                elif _YEAR_CMD_RE.fullmatch(head):
+                    profile = await self._resolve_bazi_profile(scope, tail)
+                    bundle = await asyncio.to_thread(
+                        build_year_report, profile, int(head), self.boundary
                     )
-                elif parts and parts[0] == "日报":
-                    yield event.plain_result(
-                        await self._daily_switch(scope, parts[1] if len(parts) > 1 else "状态")
+                    yield event.chain_result(await self._bazi_components("year", bundle))
+                elif head == "今日":
+                    profile = await self._resolve_bazi_profile(scope, tail)
+                    bundle = await asyncio.to_thread(
+                        build_today_report, profile, instant, self.boundary
                     )
+                    yield event.chain_result(await self._bazi_components("today", bundle))
                 else:
                     report = await self._report(scope, text, instant)
                     yield event.chain_result(await self._components(report))
@@ -245,9 +480,9 @@ class GanzhiPlugin(Star):
             yield event.plain_result(str(exc))
         except Exception as exc:
             logger.error(f"ganzhi 指令处理失败：{type(exc).__name__}")
-            yield event.plain_result("干支处理暂时失败，请稍后重试；管理员可查看插件日志。")
+            yield event.plain_result("八字处理暂时失败，请稍后重试；管理员可查看插件日志。")
 
-    @filter.command("干支日报", alias={"干支纪年法日报", "干支纪时法日报"})
+    @filter.command("八字日报", alias={"干支日报", "干支纪年法日报", "干支纪时法日报"})
     async def daily_command(self, event: AstrMessageEvent, content: GreedyStr):
         """群主、群管理员或 AstrBot 管理员设置本群干支日报开关。"""
         scope = capture(event)
@@ -261,25 +496,54 @@ class GanzhiPlugin(Star):
 
     @filter.llm_tool(name="ganzhi_analyze")
     async def analyze_tool(
-        self, event: AstrMessageEvent, profile: str = "", send_image: bool = True
+        self,
+        event: AstrMessageEvent,
+        profile: str = "",
+        send_image: bool = True,
+        mode: str = "now",
+        year: str = "",
     ) -> str:
-        """查询当前干支、今日五行和日主日运，返回计算事实与完整参考文档供解读。生日默认且只接受阳历。未给资料时优先使用当前发送人的绑定；没有绑定则只分析公共环境。此工具不会写入绑定。
+        """查询当前干支日运、原局五行流通、原局评分、指定流年对比或今日运势，返回脱敏计算事实供解读。生日默认且只接受阳历。未给资料时优先使用当前发送人的绑定；此工具不会写入绑定。
 
         Args:
-            profile(string): 可留空，或阳历生日如 20010319、日柱如 辛巳、日主如 辛。用户说农历时先让其换成阳历，不得当作阳历。
-            send_image(boolean): 是否同时向当前会话发送简明干支图片，默认 true。
+            profile(string): 可留空，或阳历生辰如 19900515 10:30 男、阳历生日如 20010319、日柱如 辛巳、日主如 辛。用户说农历时先让其换成阳历，不得当作阳历。
+            send_image(boolean): 是否同时向当前会话发送对应图片，默认 true。
+            mode(string): 查询模式，可选 now（当前干支日运，默认）、natal（原局五行流通）、score（原局综合评分）、year（指定年份与大运对比）、today（今日运势评分）。
+            year(string): 当 mode 为 year 时指定 4 位公历年份如 2026；留空默认当年。
         """
         scope, instant = capture(event), now_beijing()
         supplied = str(profile or "").strip()
+        mode_norm = str(mode or "now").strip().lower()
         try:
-            report = await self._report(scope, supplied, instant)
+            if mode_norm == "now":
+                report = await self._report(scope, supplied, instant)
+                components = await self._components(report) if send_image else None
+                payload_text = agent_payload(report)
+            elif mode_norm in {"natal", "score", "year", "today"}:
+                prof = await self._resolve_bazi_profile(scope, supplied)
+                if mode_norm in {"natal", "score"}:
+                    bundle = await asyncio.to_thread(build_natal_report, prof, self.boundary)
+                elif mode_norm == "year":
+                    year_str = str(year or "").strip() or str(instant.year)
+                    if not _YEAR_CMD_RE.fullmatch(year_str):
+                        raise ValueError("year 须为 1900–2100 之间的 4 位公历年份，例如 2026。")
+                    bundle = await asyncio.to_thread(
+                        build_year_report, prof, int(year_str), self.boundary
+                    )
+                else:
+                    bundle = await asyncio.to_thread(
+                        build_today_report, prof, instant, self.boundary
+                    )
+                components = await self._bazi_components(mode_norm, bundle) if send_image else None
+                payload_text = _bazi_agent_payload(mode_norm, bundle)
+            else:
+                return "mode 只能是 now、natal、score、year 或 today。"
+
             status = "未请求发送图片"
-            if send_image:
+            if send_image and components is not None:
                 try:
                     sent = await asyncio.wait_for(
-                        self.context.send_message(
-                            scope.umo, MessageChain(await self._components(report))
-                        ),
+                        self.context.send_message(scope.umo, MessageChain(components)),
                         timeout=30,
                     )
                     status = (
@@ -289,7 +553,7 @@ class GanzhiPlugin(Star):
                     )
                 except Exception:
                     status = "卡片发送失败，仍可按以下数据解读"
-            return status + "\n" + agent_payload(report)
+            return status + "\n" + payload_text
         except ValueError as exc:
             return str(exc)
         except Exception as exc:
@@ -304,7 +568,7 @@ class GanzhiPlugin(Star):
 
         Args:
             action(string): view 查看自己的日柱，bind 绑定或覆盖自己的资料，unbind 删除自己的资料。
-            profile(string): bind 时必填；仅阳历生日如 20010319、日柱如 辛巳 或日主如 辛。默认阳历，不接受农历。
+            profile(string): bind 时必填；支持阳历生辰如 19900515 10:30 男、阳历生日如 20010319、日柱如 辛巳 或日主如 辛。默认阳历，不接受农历。
         """
         scope = capture(event)
         try:

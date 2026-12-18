@@ -1,0 +1,2365 @@
+{
+  "version": "1.0.0",
+  "schema": "bazi-rule-v1",
+  "updatedAt": "2026-12-18T05:50:39.751Z",
+  "rules": [
+    {
+      "id": "rule_sha_yin_xiang_sheng",
+      "name": "杀印相生格",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "印轻逢煞，或官印双全……月令印绶而轻，以煞生印，为煞印相生。"
+      },
+      "enabled": true,
+      "priority": 10,
+      "requireHour": false,
+      "input": {
+        "description": "读取命局十神分布（七杀、正印、偏印）、财星制约状态及日主旺衰",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "tenGodCounts",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [
+        {
+          "refId": "tech_sha_yin_xiang_sheng",
+          "type": "technique",
+          "label": "杀印相生条件（七杀与印星同见）"
+        },
+        {
+          "refId": "cond_cai_huai_yin",
+          "type": "technique",
+          "label": "财星坏印检测（防止财破印神）"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "tech_sha_yin_xiang_sheng",
+            "scope": "combined",
+            "desc": "原局或岁运同见七杀与印星"
+          },
+          {
+            "op": "notRef",
+            "refId": "cond_cai_huai_yin",
+            "scope": "natal",
+            "desc": "原局无严重贪财坏印破局"
+          }
+        ],
+        "yingqiRule": {
+          "description": "印星生旺或杀旺化印之流年，主权柄提升、贵人相助或功名显达",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "正印",
+                "偏印"
+              ],
+              "effect": "印星透干临年，化杀生身之力大增，利晋升、文书、考学与贵人提拔",
+              "tone": "auspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "七杀"
+              ],
+              "effect": "七杀岁运来生印，掌权担责或有权威突破（若无财破印则转凶为吉）",
+              "tone": "auspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "正财",
+                "偏财"
+              ],
+              "effect": "财星临岁克印，需防财来破印导致压力骤增或文书阻滞",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "杀印相生",
+          "化杀为权",
+          "贵格"
+        ],
+        "verdict": "命局或岁运构成【杀印相生】，七杀本为克身之煞，赖印绶通关化杀生身，化险为夷、化压力为威权。主聪明有谋断、能担大任、多得长上或体制内贵人提携。",
+        "yingqi": "逢印星旺相或官杀生印之大运流年，主职权升迁、名声显赫；忌强财破印之岁运。",
+        "impact": {
+          "pattern": 12,
+          "career": 12,
+          "stability": 4
+        }
+      }
+    },
+    {
+      "id": "rule_shang_guan_pei_yin",
+      "name": "伤官佩印格",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "伤官佩印而伤官旺，印有根，或伤官旺、身主弱而透煞印，伤官格成也。"
+      },
+      "enabled": true,
+      "priority": 12,
+      "requireHour": false,
+      "input": {
+        "description": "读取伤官与印星配置、日主旺衰及财星破印情况",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "dayMasterStrength",
+          "tenGodCounts"
+        ]
+      },
+      "references": [
+        {
+          "refId": "tech_shang_guan_pei_yin",
+          "type": "technique",
+          "label": "伤官佩印条件（伤官与印星并见）"
+        },
+        {
+          "refId": "cond_cai_huai_yin",
+          "type": "technique",
+          "label": "财星坏印检测"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "tech_shang_guan_pei_yin",
+            "scope": "combined",
+            "desc": "原局或岁运构成伤官与印星同见"
+          },
+          {
+            "op": "hasTenGod",
+            "target": [
+              "伤官"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "局中确有伤官透出或秉气"
+          },
+          {
+            "op": "hasTenGod",
+            "target": [
+              "正印",
+              "偏印"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "印星有气得以制伤护身"
+          }
+        ],
+        "yingqiRule": {
+          "description": "印旺制伤或比劫助身之年应吉，强财坏印之年防才华受阻或口舌",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "正印"
+              ],
+              "effect": "正印流年护身制伤，利学术著作、名望提升与稳定收益",
+              "tone": "auspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "正财",
+                "偏财"
+              ],
+              "effect": "财星临岁冲克印绶，易因财利起争端或名誉受损",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "伤官佩印",
+          "才华敛华",
+          "贵气"
+        ],
+        "verdict": "构成【伤官佩印】。伤官主才情横溢、锐气锋芒，印绶主学识涵养与约束，印能制伤护日主，使才智收敛而入正轨，多主文才武略兼备、声名远播。",
+        "yingqi": "行印绶旺乡或比劫助身之流年大发；大忌财旺坏印之岁运。",
+        "impact": {
+          "pattern": 10,
+          "personality": 12,
+          "career": 4
+        }
+      }
+    },
+    {
+      "id": "rule_shi_shen_zhi_sha",
+      "name": "食神制杀格",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "身强七煞逢制，煞格成也……月令偏官而身强，则以食神制煞为美。"
+      },
+      "enabled": true,
+      "priority": 14,
+      "requireHour": false,
+      "input": {
+        "description": "读取食神与七杀配置、枭神夺食及日主承压能力",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "tenGodCounts",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [
+        {
+          "refId": "tech_shi_shen_zhi_sha",
+          "type": "technique",
+          "label": "食神制杀条件（食神与七杀同见）"
+        },
+        {
+          "refId": "cond_xiao_shen_duo_shi",
+          "type": "technique",
+          "label": "枭神夺食检测"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "tech_shi_shen_zhi_sha",
+            "scope": "combined",
+            "desc": "原局或岁运同见食神与七杀"
+          },
+          {
+            "op": "dayMasterStrength",
+            "levels": [
+              "中和",
+              "偏强",
+              "极强"
+            ],
+            "desc": "日主具备中和以上根气以承制杀之力"
+          },
+          {
+            "op": "notRef",
+            "refId": "cond_xiao_shen_duo_shi",
+            "scope": "natal",
+            "desc": "原局无枭神夺食破其制杀工具"
+          }
+        ],
+        "yingqiRule": {
+          "description": "食神助制或比劫护食之年建功立业；忌枭神临岁夺食",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "食神"
+              ],
+              "effect": "食神透出流年制杀有力，利专业技术建功、化险除弊",
+              "tone": "auspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "偏印"
+              ],
+              "effect": "偏印（枭神）临年夺食，七杀失制，慎防突发变动或小人掣肘",
+              "tone": "inauspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "食神制杀",
+          "刚柔相济",
+          "建功"
+        ],
+        "verdict": "日主有气且成【食神制杀】，犹如猛将受控于智帅。主行动力强、擅长以专业技能或谋略化解棘手危机，易在竞争激烈之领域脱颖而出。",
+        "yingqi": "食神或七杀适度透干之流年功成名就；忌偏印夺食及财星党杀。",
+        "impact": {
+          "pattern": 10,
+          "career": 10,
+          "personality": 4
+        }
+      }
+    },
+    {
+      "id": "rule_shang_guan_jian_guan",
+      "name": "伤官见官（破格警示）",
+      "category": "格局与十神",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷五·论伤官",
+        "quote": "伤官见官，为祸百端……若非财印救应，必主官非口舌、仕途挫折。"
+      },
+      "enabled": true,
+      "priority": 18,
+      "requireHour": false,
+      "input": {
+        "description": "检测伤官与正官是否同见且缺乏印星通关或财星化伤",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "tenGodCounts"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_shang_guan_jian_guan",
+          "type": "technique",
+          "label": "伤官见官条件"
+        },
+        {
+          "refId": "tech_shang_guan_pei_yin",
+          "type": "technique",
+          "label": "是否有印星解救"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "cond_shang_guan_jian_guan",
+            "scope": "combined",
+            "desc": "原局或岁运出现伤官与正官相战"
+          },
+          {
+            "op": "notRef",
+            "refId": "tech_shang_guan_pei_yin",
+            "scope": "combined",
+            "desc": "缺乏印星有效通关制伤"
+          }
+        ],
+        "yingqiRule": {
+          "description": "伤官或正官透干引动相战之流年，易生是非、职位变动或契约纠纷",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "伤官",
+                "正官"
+              ],
+              "effect": "伤官与正官岁运引动正面交锋，宜守成忌冒进，防口舌官非及职场摩擦",
+              "tone": "inauspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "正印",
+                "正财"
+              ],
+              "effect": "见正印制伤或财星通关，可将口舌转化为协商与财源",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "凶",
+        "tags": [
+          "伤官见官",
+          "官非警示",
+          "忌挑衅权威"
+        ],
+        "verdict": "命局或岁运构成【伤官见官】且缺印星救应。伤官傲物直克正官之法度与名位，性格易直率犯上，需防职场冲突、制度纠纷、女命婚姻口角或名誉受累。",
+        "yingqi": "逢伤官或正官再透之流年应事最显；逢财星通关或印星制伤之年可解。",
+        "impact": {
+          "pattern": -10,
+          "career": -12,
+          "love": -6
+        }
+      }
+    },
+    {
+      "id": "rule_guan_sha_hun_za",
+      "name": "官杀混杂（需清局）",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第11章 论用神纯杂",
+        "quote": "官煞混杂，则必去其一而存其一，方为清纯之局；若杂而无制化，心志多歧。"
+      },
+      "enabled": true,
+      "priority": 20,
+      "requireHour": false,
+      "input": {
+        "description": "检测天干与地支主气中正官与七杀是否并见混杂",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "tenGodCounts"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_guan_sha_hun_za",
+          "type": "technique",
+          "label": "官杀混杂检测"
+        },
+        {
+          "refId": "rel_gan_he",
+          "type": "relation",
+          "label": "天干五合（合官留杀或合杀留官）"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "cond_guan_sha_hun_za",
+            "scope": "combined",
+            "desc": "正官与七杀同透或同根并立"
+          }
+        ],
+        "yingqiRule": {
+          "description": "食伤制杀或合去其一之年为清格发福之时；官杀再重之年压力倍增",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "食神",
+                "伤官"
+              ],
+              "effect": "食伤临岁制伏多余官杀（去杀留官或去官留杀），反成清纯发越之机",
+              "tone": "auspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "正官",
+                "七杀"
+              ],
+              "effect": "官杀叠见临岁，主多头承压、抉择两难或工作感情双线纠缠",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "平",
+        "tags": [
+          "官杀混杂",
+          "去留取清",
+          "心志多歧"
+        ],
+        "verdict": "局见【官杀混杂】，正官讲规矩而七杀尚权变，两气杂处容易导致事业方向摇摆、承受双重压力（女命亦主感情抉择较繁）。若有合官留杀、食神制杀或印星统化则反作清贵论。",
+        "yingqi": "岁运逢合去官杀之一或食伤制杀取清之年主格局明朗；官杀重逢之年防思虑过重。",
+        "impact": {
+          "pattern": -6,
+          "career": -4,
+          "love": -6
+        }
+      }
+    },
+    {
+      "id": "rule_cai_huai_yin",
+      "name": "贪财坏印（财印相碍）",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "原局财星太旺，印绶被伤，则反须以比劫去财扶印为美矣。"
+      },
+      "enabled": true,
+      "priority": 22,
+      "requireHour": false,
+      "input": {
+        "description": "检测财星克伤印星的条件以及是否具备官星通关或比劫护印",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "tenGodCounts",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_cai_huai_yin",
+          "type": "technique",
+          "label": "财星坏印检测"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "cond_cai_huai_yin",
+            "scope": "combined",
+            "desc": "财星偏旺且与印星同局交战"
+          },
+          {
+            "op": "logic",
+            "type": "not",
+            "desc": "未见官杀通关（财生官、官生印）化解相克",
+            "steps": [
+              {
+                "op": "hasTenGod",
+                "target": [
+                  "正官",
+                  "七杀"
+                ],
+                "scope": "stems",
+                "minCount": 1,
+                "includeHidden": false,
+                "desc": "天干有官杀通关"
+              }
+            ]
+          }
+        ],
+        "yingqiRule": {
+          "description": "强财临岁直克印绶，主求财损名、家宅长辈或文书契约风波；逢比劫或官星之年解围",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "正财",
+                "偏财"
+              ],
+              "effect": "财星流年破印，慎防因投资贪利招致文书契约损失、学业受阻或母亲健康波动",
+              "tone": "inauspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "比肩",
+                "劫财",
+                "正官"
+              ],
+              "effect": "比劫分财或官星通关，缓解财印交战，可化险为夷",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "凶",
+        "tags": [
+          "贪财坏印",
+          "契约慎防",
+          "长辈健康"
+        ],
+        "verdict": "命局或岁运呈【贪财坏印】之象。印为名声、文凭、根基与慈母，财旺克印则易因逐利而损信誉、违背常理、或工作安稳根基动摇（身弱用印者尤忌）。",
+        "yingqi": "逢强财透干临岁应凶最急；行比劫制财或官星通关之流年转安。",
+        "impact": {
+          "pattern": -6,
+          "stability": -8,
+          "wealth": -4,
+          "personality": -4
+        }
+      }
+    },
+    {
+      "id": "rule_shi_shen_sheng_cai",
+      "name": "食神生财格",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "月令食神，四柱见财，为食神生财，格之正也……财本忌比劫，有食神则不忌而喜。"
+      },
+      "enabled": true,
+      "priority": 24,
+      "requireHour": false,
+      "input": {
+        "description": "检测食神与财星流通生发之象及日主承财之力",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "tenGodCounts",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_xiao_shen_duo_shi",
+          "type": "technique",
+          "label": "枭神夺食检测（防阻断财源）"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasTenGod",
+            "target": [
+              "食神"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "局中有食神生发秀气"
+          },
+          {
+            "op": "hasTenGod",
+            "target": [
+              "正财",
+              "偏财"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "局中有财星承接食神所生"
+          },
+          {
+            "op": "notRef",
+            "refId": "cond_xiao_shen_duo_shi",
+            "scope": "natal",
+            "desc": "原局无枭神夺食断绝财源"
+          }
+        ],
+        "yingqiRule": {
+          "description": "食伤生财或身旺任财之流年财源滚滚",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "食神",
+                "正财",
+                "偏财"
+              ],
+              "effect": "食神生财链路透出引动，主事业盈利丰厚、技艺变现或商业拓展顺遂",
+              "tone": "auspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "偏印"
+              ],
+              "effect": "枭神流年夺食，留意现金流或核心技艺合作受阻",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "食神生财",
+          "技艺变现",
+          "富格"
+        ],
+        "verdict": "命成【食神生财】，以智慧、专长、口碑或服务（食神）源源生发财富（财星），且能化解比劫争财之弊。主性格温和通达、生财有道、衣食丰盈。",
+        "yingqi": "食神与财星当旺之大运流年大展宏图；身弱者兼喜比劫印绶岁运扶身任财。",
+        "impact": {
+          "wealth": 14,
+          "personality": 6
+        }
+      }
+    },
+    {
+      "id": "rule_cai_guan_shuang_mei",
+      "name": "财旺生官（财官双美）",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "财旺生官者，月令财星旺，四柱有官，则财旺自生官……官逢财印，官格成也。"
+      },
+      "enabled": true,
+      "priority": 26,
+      "requireHour": false,
+      "input": {
+        "description": "检查正财、正官并见且无伤官破官之顺生结构",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_shang_guan_jian_guan",
+          "type": "technique",
+          "label": "伤官见官检测（确保官星清纯不破）"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasTenGod",
+            "target": [
+              "正财",
+              "偏财"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "局中有财星生官"
+          },
+          {
+            "op": "hasTenGod",
+            "target": [
+              "正官"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "局中有正官立格"
+          },
+          {
+            "op": "notRef",
+            "refId": "cond_shang_guan_jian_guan",
+            "scope": "natal",
+            "desc": "原局无伤官直破正官"
+          },
+          {
+            "op": "dayMasterStrength",
+            "levels": [
+              "中和",
+              "偏强",
+              "极强"
+            ],
+            "desc": "身不极弱方能担受财官福禄"
+          }
+        ],
+        "yingqiRule": {
+          "description": "财官两旺或印绶护官之流年，利晋升、名利双收",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "正财",
+                "正官"
+              ],
+              "effect": "财官引动流年，利公职晋升、大项目获利、婚姻吉庆",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "财官双美",
+          "名利兼收",
+          "正气"
+        ],
+        "verdict": "日主能任而见【财旺生官】，财源稳健滋养官星名位，且官清无伤官搅局。主处事端正守信、仕途稳健或商贾致富兼有社会声望。",
+        "yingqi": "大运流年再遇财官顺旺或印比助身之时，多主升职加薪、门庭光耀。",
+        "impact": {
+          "career": 10,
+          "wealth": 10,
+          "pattern": 6
+        }
+      }
+    },
+    {
+      "id": "rule_yang_ren_jia_sha",
+      "name": "羊刃驾杀格",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "阳刃透官煞而露财印，不见伤官，阳刃格成也。月令阳刃，以官煞制刃，格局最美。"
+      },
+      "enabled": true,
+      "priority": 28,
+      "requireHour": false,
+      "input": {
+        "description": "检测羊刃与七杀同局相制，构成刚强立威之象",
+        "params": [
+          "dayMaster",
+          "monthBranch",
+          "dayBranch",
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_yang_ren",
+          "type": "technique",
+          "label": "命带羊刃条件"
+        },
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "冲刃预警检测"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "cond_yang_ren",
+            "scope": "natal",
+            "desc": "原局地支带有日主羊刃（尤以月令为重）"
+          },
+          {
+            "op": "hasTenGod",
+            "target": [
+              "七杀"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "原局或岁运透出七杀以制刃立威"
+          }
+        ],
+        "yingqiRule": {
+          "description": "七杀透出制刃之年大权在握；若逢岁运冲刃则防外伤血光或剧变",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "七杀"
+              ],
+              "effect": "七杀临岁驾驭羊刃，主掌控重权、果断开拓、武职或管理岗位显威",
+              "tone": "auspicious"
+            },
+            {
+              "type": "relation",
+              "relType": "liu_chong",
+              "involvePillar": "month",
+              "effect": "流年冲激月令羊刃，慎防突发冲动、意外血光或重大变动",
+              "tone": "inauspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "羊刃驾杀",
+          "刚烈立威",
+          "统御力"
+        ],
+        "verdict": "命成【羊刃驾杀】，刃强似锋刀、七杀如律令，刃无杀不威，杀无刃不显。主魄力非凡、敢于攻坚克难，多主执掌实权、军警法务或企业统帅之材。",
+        "yingqi": "官杀当旺或印星护局之岁运大发威望；最忌岁运重逢羊刃又遭六冲，易生血光风波。",
+        "impact": {
+          "pattern": 8,
+          "career": 10,
+          "stability": -4
+        }
+      }
+    },
+    {
+      "id": "rule_bi_jie_duo_cai",
+      "name": "比劫夺财（群劫争财）",
+      "category": "格局与十神",
+      "source": {
+        "book": "《滴天髓阐微》",
+        "chapter": "何知章",
+        "quote": "何知其人贫，财神反不真；群劫争财而无食伤化、官杀制，破耗难免。"
+      },
+      "enabled": true,
+      "priority": 30,
+      "requireHour": false,
+      "input": {
+        "description": "统计比肩劫财数量与财星对比，并检验官杀护财或食伤通关机制",
+        "params": [
+          "tenGodCounts",
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_yang_ren",
+          "type": "technique",
+          "label": "比劫/羊刃旺势参考"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "tenGodCount",
+            "target": [
+              "比肩",
+              "劫财"
+            ],
+            "scope": "combined",
+            "min": 3,
+            "includeHidden": true,
+            "desc": "比肩劫财数量偏多（≥3），形成群比争势"
+          },
+          {
+            "op": "hasTenGod",
+            "target": [
+              "正财",
+              "偏财"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "局中有财星暴露供比劫争夺"
+          },
+          {
+            "op": "logic",
+            "type": "not",
+            "desc": "缺乏足够官杀制比劫或食伤泄比生财",
+            "steps": [
+              {
+                "op": "hasTenGod",
+                "target": [
+                  "正官",
+                  "七杀"
+                ],
+                "scope": "stems",
+                "minCount": 1,
+                "includeHidden": false,
+                "desc": "天干有官杀透出护财"
+              }
+            ]
+          }
+        ],
+        "yingqiRule": {
+          "description": "比劫或财星透出之年易破财、合伙纠纷；官杀或食伤之年可止损化财",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "劫财",
+                "比肩"
+              ],
+              "effect": "比劫岁运再临，慎防借贷无归、合伙分利不均或亲友连累破财",
+              "tone": "inauspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "食神",
+                "伤官",
+                "正官"
+              ],
+              "effect": "食伤化劫生财或官星制劫护财，财务止损回暖",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "凶",
+        "tags": [
+          "比劫夺财",
+          "防合伙破财",
+          "理财警示"
+        ],
+        "verdict": "命局或岁运出现【比劫夺财】之象，比劫群聚而财星无官杀护卫，易因义气担保、同业竞争、盲目合伙或男命感情纠纷而耗损钱财。",
+        "yingqi": "再逢比劫、羊刃或虚财透干之流年破耗最显；宜见食伤泄秀或官杀制劫之岁运。",
+        "impact": {
+          "wealth": -14,
+          "love": -4
+        }
+      }
+    },
+    {
+      "id": "rule_xiao_shen_duo_shi",
+      "name": "枭神夺食（偏印克食）",
+      "category": "格局与十神",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷五·论倒食",
+        "quote": "凡命带倒食（枭神）见食神，主克剥孤滞，无偏财制伏者凶；有偏财则反为福。"
+      },
+      "enabled": true,
+      "priority": 32,
+      "requireHour": false,
+      "input": {
+        "description": "检查偏印与食神是否同见且缺失偏财制枭救食",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "tenGodCounts"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_xiao_shen_duo_shi",
+          "type": "technique",
+          "label": "枭神夺食条件"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRef",
+            "refId": "cond_xiao_shen_duo_shi",
+            "scope": "combined",
+            "desc": "偏印与食神同见且偏财未制枭"
+          }
+        ],
+        "yingqiRule": {
+          "description": "偏印透干或流年见食神被枭克之年，易生抑郁、肠胃病痛或事业断档",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "偏印",
+                "食神"
+              ],
+              "effect": "枭食相见流年引动，慎防思虑郁结、计划中途生变、饮食肠胃不适或子女孕育波折",
+              "tone": "inauspicious"
+            },
+            {
+              "type": "tenGod",
+              "targets": [
+                "偏财"
+              ],
+              "effect": "偏财临岁制伏枭神，解救食神福禄，转危为安",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "凶",
+        "tags": [
+          "枭神夺食",
+          "进退失据",
+          "偏财可解"
+        ],
+        "verdict": "局中构成【枭神夺食】而少偏财救应。食神为口福、安乐、创意与财源之源，逢偏印倒夺，主思虑多疑、计划半途而废、易犯孤郁或饮食脾胃失调。",
+        "yingqi": "行偏印（枭神）大运或流年引动最忌；逢偏财破枭之岁运则霍然冰释。",
+        "impact": {
+          "wealth": -6,
+          "personality": -8,
+          "stability": -6
+        }
+      }
+    },
+    {
+      "id": "rule_jian_lu_xi_cai_guan",
+      "name": "建禄格喜见财官",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第17章 论建禄月劫",
+        "quote": "建禄者，月建逢禄堂也……建禄月劫，透官而逢财印，透财而逢食伤，建禄月劫之格成也。"
+      },
+      "enabled": true,
+      "priority": 34,
+      "requireHour": false,
+      "input": {
+        "description": "判断月令是否为日主禄地，以及天干地支是否透见财星或官杀",
+        "params": [
+          "dayMaster",
+          "monthBranch",
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_lu_shen",
+          "type": "technique",
+          "label": "命带禄神检测"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "pillarCheck",
+            "field": "isMonthJianLu",
+            "values": [
+              true
+            ],
+            "desc": "月支恰为日主临官建禄之地"
+          },
+          {
+            "op": "hasTenGod",
+            "target": [
+              "正官",
+              "七杀",
+              "正财",
+              "偏财"
+            ],
+            "scope": "combined",
+            "minCount": 1,
+            "includeHidden": true,
+            "desc": "局中有财或官杀可用，方成建禄真格"
+          }
+        ],
+        "yingqiRule": {
+          "description": "行财官或食伤泄秀流年主白手兴家、事业有成",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "正财",
+                "偏财",
+                "正官",
+                "七杀"
+              ],
+              "effect": "财官流年透出引动月令建禄，主自力成业、职位财禄双增",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "建禄格",
+          "白手成家",
+          "财官为用"
+        ],
+        "verdict": "月令建禄身强有依，且见财官透出疏通禄旺之气。古云“建禄生提月，财官喜透天”，主独立自主、不靠祖荫而自创基业，行事踏实有韧性。",
+        "yingqi": "岁运逢财官顺行或食伤生财之年发越；忌再遇比劫重重而无财官。",
+        "impact": {
+          "career": 8,
+          "wealth": 6,
+          "pattern": 4
+        }
+      }
+    },
+    {
+      "id": "rule_sui_yun_tian_ke_di_chong_ri",
+      "name": "岁运天克地冲日柱",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《滴天髓阐微》",
+        "chapter": "论岁运",
+        "quote": "岁运与日柱天克地冲，主门户、配偶、自身安危剧变，非迁居改业即防灾厄。"
+      },
+      "enabled": true,
+      "priority": 40,
+      "requireHour": false,
+      "input": {
+        "description": "检测大运或流年是否与日柱干支同时天干相克且地支六冲",
+        "params": [
+          "dayPillar",
+          "dayun",
+          "liunian",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_tian_ke_di_chong",
+          "type": "technique",
+          "label": "天克地冲条件"
+        },
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "地支六冲"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRelation",
+            "relType": "tian_ke_di_chong",
+            "scope": "luck",
+            "involvePillar": "day",
+            "desc": "当前大运或流年与日柱构成天克地冲"
+          }
+        ],
+        "yingqiRule": {
+          "description": "扫描十年大运中与日柱直接天克地冲的流年",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "tian_ke_di_chong",
+              "involvePillar": "day",
+              "effect": "流年与日柱天克地冲，该年为重大转折与变动高发期（防健康、婚姻及事业剧震）",
+              "tone": "inauspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "凶",
+        "tags": [
+          "天克地冲",
+          "日柱受冲",
+          "重大变动"
+        ],
+        "verdict": "当前大运或流年与日柱（自身及配偶宫）形成【天克地冲】！主环境剧变、迁居调动、配偶关系考验或身心劳顿意外，宜稳中求变、提前规避高危风险。",
+        "yingqi": "即应于发生天克地冲之本岁运当年（尤以农历对冲月令最甚）；若有六合或三合解冲可减半。",
+        "impact": {
+          "stability": -14,
+          "love": -8,
+          "career": -4
+        }
+      }
+    },
+    {
+      "id": "rule_chong_yue_ling",
+      "name": "岁运冲提纲（月令逢冲）",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《滴天髓阐微》",
+        "chapter": "论岁运",
+        "quote": "提纲为八字之纲领，岁运冲之，根基动摇，多主家业、职业或门庭大变。"
+      },
+      "enabled": true,
+      "priority": 42,
+      "requireHour": false,
+      "input": {
+        "description": "检测大运或流年地支是否六冲月柱地支（提纲）",
+        "params": [
+          "monthBranch",
+          "dayun",
+          "liunian",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "地支六冲"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRelation",
+            "relType": "liu_chong",
+            "scope": "luck",
+            "involvePillar": "month",
+            "desc": "大运或流年地支与月支（提纲）六冲"
+          }
+        ],
+        "yingqiRule": {
+          "description": "定位十年大运内冲克月令提纲的具体流年",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "liu_chong",
+              "involvePillar": "month",
+              "effect": "流年六冲月令提纲，主事业赛道转换、工作环境变更、父母门户多动",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "警示",
+        "tags": [
+          "冲提纲",
+          "事业变动",
+          "环境转换"
+        ],
+        "verdict": "岁运地支与月令【提纲相冲】。月令乃事业根基与用神发源之所，逢冲必动，往往主工作调动、行业转型、离开原居地或父母家族事务牵动（用神被冲者忌，忌神被冲者反为除旧布新）。",
+        "yingqi": "即应于冲月令之大运或流年；若冲开忌神或库藏亦可转化为突破契机。",
+        "impact": {
+          "career": -6,
+          "stability": -6
+        }
+      }
+    },
+    {
+      "id": "rule_ri_zhi_feng_chong",
+      "name": "日支夫妻宫逢冲",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷二·论冲击",
+        "quote": "日支为妻宫，若遭月时或岁运紧冲无合解，主婚迟、聚少离多或内心难安。"
+      },
+      "enabled": true,
+      "priority": 44,
+      "requireHour": false,
+      "input": {
+        "description": "检测日支在原局或岁运中是否遭遇六冲，以及是否有六合缓解",
+        "params": [
+          "dayBranch",
+          "natalRelations",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "地支六冲"
+        },
+        {
+          "refId": "rel_liu_he",
+          "type": "relation",
+          "label": "地支六合解冲"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRelation",
+            "relType": "liu_chong",
+            "scope": "combined",
+            "involvePillar": "day",
+            "desc": "日支在原局或当前岁运中遭遇六冲"
+          }
+        ],
+        "yingqiRule": {
+          "description": "流年冲日支主感情变动/合婚动婚；流年合日支主缓和稳定",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "liu_chong",
+              "involvePillar": "day",
+              "effect": "流年六冲日支，未婚者或有恋爱波折或异地奔波，已婚者防口角聚少离多",
+              "tone": "caution"
+            },
+            {
+              "type": "relation",
+              "relType": "liu_he",
+              "involvePillar": "day",
+              "effect": "流年六合日支，利于感情修复、定亲成婚或居家安顿",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "警示",
+        "tags": [
+          "夫妻宫逢冲",
+          "婚姻感情",
+          "聚散变动"
+        ],
+        "verdict": "【日支夫妻宫逢冲】。日支代表自身坐基与婚姻宫，逢冲则安稳感降低，容易出现作息奔波、居住变更、或伴侣间聚少离多与意见分歧。未婚反有因冲动婚之象，宜以包容与异地缓冲化解。",
+        "yingqi": "应于冲日支之流年或大运；逢六合、三合之年可合解安定。",
+        "impact": {
+          "love": -10,
+          "stability": -4
+        }
+      }
+    },
+    {
+      "id": "rule_liu_he_jie_chong",
+      "name": "原局六合解冲 / 贪合忘冲",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第07章 论刑冲会合解法",
+        "quote": "盖四柱之中，刑冲未尝不有，而解之者全赖会合；贪合忘冲，以合为解。"
+      },
+      "enabled": true,
+      "priority": 46,
+      "requireHour": false,
+      "input": {
+        "description": "检测原局或岁运是否同时存在六冲与六合，形成以合解冲机制",
+        "params": [
+          "natalRelations",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "rel_liu_he",
+          "type": "relation",
+          "label": "地支六合"
+        },
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "地支六冲"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRelation",
+            "relType": "liu_he",
+            "scope": "combined",
+            "desc": "命局或岁运存在地支六合"
+          },
+          {
+            "op": "hasRelation",
+            "relType": "liu_chong",
+            "scope": "combined",
+            "desc": "同时存在地支六冲，形成合冲并见与解冲机制"
+          }
+        ],
+        "yingqiRule": {
+          "description": "合神出现之流年可缓和冲战，再冲合神之年防旧事重提",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "liu_he",
+              "effect": "流年六合介入，贵人撮合调解，平息原先冲突动荡",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "平",
+        "tags": [
+          "贪合忘冲",
+          "合能解冲",
+          "折冲樽俎"
+        ],
+        "verdict": "局中或岁运呈现【合冲并见、以合解冲】。虽有冲突变动之象，但赖六合牵绊调和，往往能在关键时刻逢凶化吉、经中间人撮合而平息风波。",
+        "yingqi": "六合之神旺相的流年主和解顺遂；若遇流年冲去合神，则原有矛盾再起。",
+        "impact": {
+          "love": 4,
+          "stability": 4
+        }
+      }
+    },
+    {
+      "id": "rule_sui_yun_fu_yin",
+      "name": "岁运伏吟月柱或日柱",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷二·论进交退伏",
+        "quote": "伏吟者，岁运与柱干支相同也；重重叠叠，主犹豫淹滞、忧愁呻吟或一事重演。"
+      },
+      "enabled": true,
+      "priority": 48,
+      "requireHour": false,
+      "input": {
+        "description": "检测大运或流年干支是否与原局月柱或日柱完全伏吟相同",
+        "params": [
+          "monthPillar",
+          "dayPillar",
+          "dayun",
+          "liunian",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_fu_yin",
+          "type": "technique",
+          "label": "岁运伏吟检测"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "logic",
+            "type": "any",
+            "desc": "岁运伏吟月柱或日柱之一",
+            "steps": [
+              {
+                "op": "hasRelation",
+                "relType": "fu_yin",
+                "scope": "luck",
+                "involvePillar": "month",
+                "desc": "大运或流年与月柱伏吟"
+              },
+              {
+                "op": "hasRelation",
+                "relType": "fu_yin",
+                "scope": "luck",
+                "involvePillar": "day",
+                "desc": "大运或流年与日柱伏吟"
+              }
+            ]
+          }
+        ],
+        "yingqiRule": {
+          "description": "识别伏吟原局之具体流年",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "fu_yin",
+              "effect": "流年与原局伏吟（转回原点），主思虑反复、旧事重提、推进停滞或亲友健康劳神",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "警示",
+        "tags": [
+          "岁运伏吟",
+          "停滞反复",
+          "旧事重演"
+        ],
+        "verdict": "当前大运或流年与原局关键柱位构成【伏吟】。伏吟乃重见叠压之象，行事常有“停在原地、反复拉扯、进退两难”之感，亦应旧友重逢或陈年事务复现；用神伏吟尚可坚守，忌神伏吟宜防压抑劳心。",
+        "yingqi": "应于构成伏吟之当年，宜借他支合冲引动以打破僵局。",
+        "impact": {
+          "stability": -8,
+          "personality": -4
+        }
+      }
+    },
+    {
+      "id": "rule_san_xing_yin_dong",
+      "name": "三刑逢岁运引动",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷二·论三刑",
+        "quote": "三刑者，寅巳申无恩、丑戌未恃势、子卯无礼、辰午酉亥自刑……最怕岁运凑全引动。"
+      },
+      "enabled": true,
+      "priority": 50,
+      "requireHour": false,
+      "input": {
+        "description": "检测原局及岁运地支是否凑成无恩、恃势、无礼或自刑",
+        "params": [
+          "natalRelations",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "rel_xiang_xing",
+          "type": "relation",
+          "label": "地支三刑/自刑"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRelation",
+            "relType": "xiang_xing",
+            "scope": "combined",
+            "desc": "原局或岁运触发地支相刑"
+          }
+        ],
+        "yingqiRule": {
+          "description": "岁运补齐三刑或加剧相刑之流年应事",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "xiang_xing",
+              "effect": "流年凑全或引动地支相刑，防人际摩擦、法规纠纷、自寻烦恼或筋骨伤病",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "警示",
+        "tags": [
+          "三刑引动",
+          "人际法纪",
+          "身心养护"
+        ],
+        "verdict": "命局或岁运构成【地支相刑】。刑者惩戒、折磨、较真之意：寅巳申防忘恩口舌、丑戌未防恃势摩擦、子卯防礼数失和、自刑防内心钻牛角尖。若刑入忌神且无合解，宜修心慎言、遵章守法。",
+        "yingqi": "岁运地支凑成三刑或重刑之年份应事明显；逢六合、贵人年缓和。",
+        "impact": {
+          "stability": -8,
+          "personality": -4,
+          "love": -3
+        }
+      }
+    },
+    {
+      "id": "rule_san_he_cheng_ju",
+      "name": "地支三合聚局成势",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第07章 论刑冲会合解法",
+        "quote": "木生于亥，旺于卯，墓于未，故亥卯未会木局……三合以三支全为成局，聚一方之旺气。"
+      },
+      "enabled": true,
+      "priority": 52,
+      "requireHour": false,
+      "input": {
+        "description": "检测原局或原局加岁运是否凑齐申子辰、亥卯未、寅午戌、巳酉丑三合局",
+        "params": [
+          "natalRelations",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "rel_san_he",
+          "type": "relation",
+          "label": "地支三合局"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRelation",
+            "relType": "san_he",
+            "scope": "combined",
+            "desc": "原局或大运流年凑成完整三合局"
+          }
+        ],
+        "yingqiRule": {
+          "description": "流年地支恰为三合局补全之支（待用成局之年）",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "san_he",
+              "effect": "流年补齐或引旺三合大局，主团队结盟、资源聚合或某方面运势骤然放大",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "三合聚局",
+          "合众成势",
+          "大局联动"
+        ],
+        "verdict": "地支形成【三合局】，气势专一凝聚、团结协作之力倍增。合化为喜用神（如印、财、官、食）主大业集成、人脉聚合；若合为忌神则需防群体牵连或一面倒之压力。",
+        "yingqi": "三合缺一待补之岁运一旦凑全即发；合局之神旺相透干之流年应验最速。",
+        "impact": {
+          "pattern": 4,
+          "career": 4,
+          "wealth": 4
+        }
+      }
+    },
+    {
+      "id": "rule_dong_yue_tiao_hou_huo",
+      "name": "冬月寒局喜火调候",
+      "category": "调候与神煞",
+      "source": {
+        "book": "《穷通宝鉴》",
+        "chapter": "五行总论",
+        "quote": "冬令亥子丑月，水冷金寒土冻，凡木火土金水诸日，多以丙丁火暖局调候为急。"
+      },
+      "enabled": true,
+      "priority": 60,
+      "requireHour": false,
+      "input": {
+        "description": "检查月令是否属冬季亥子丑月，并评估原局与岁运之火气调候情况",
+        "params": [
+          "monthBranch",
+          "wuxingScores",
+          "dayun",
+          "liunian"
+        ]
+      },
+      "references": [],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "branchMatch",
+            "pillar": "month",
+            "values": [
+              "亥",
+              "子",
+              "丑"
+            ],
+            "desc": "生于冬季亥、子、丑寒湿之月"
+          },
+          {
+            "op": "tiaoHouCheck",
+            "season": "winter",
+            "needWuxing": "火",
+            "minCount": 1,
+            "scope": "combined",
+            "mode": "has",
+            "desc": "原局或当前岁运见火气温暖调候"
+          }
+        ],
+        "yingqiRule": {
+          "description": "木火东南暖运及丙丁巳午流年，主寒谷回春、精神焕发",
+          "triggers": [
+            {
+              "type": "wuxing",
+              "targets": [
+                "火"
+              ],
+              "effect": "火气透出或临旺之流年，寒局得暖，主事业破冰、名利发越、气血舒畅",
+              "tone": "auspicious"
+            },
+            {
+              "type": "wuxing",
+              "targets": [
+                "水"
+              ],
+              "effect": "水旺寒增之流年，谨防志向受挫、畏寒懒散或孤清阻滞",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "穷通调候",
+          "冬寒得火",
+          "寒谷回春"
+        ],
+        "verdict": "冬月天寒地冻，命局或岁运幸得【火气调候】，如寒谷回春、冰雪消融，万物始生发。主格局由滞转活、贵人温暖相助、身心精神振作。",
+        "yingqi": "行南方火运或木火流年大展才干；若原局无火全赖岁运，遇巳午丙丁之年显赫。",
+        "impact": {
+          "stability": 6,
+          "pattern": 4
+        }
+      }
+    },
+    {
+      "id": "rule_xia_yue_tiao_hou_shui",
+      "name": "夏月炎局喜水调候",
+      "category": "调候与神煞",
+      "source": {
+        "book": "《穷通宝鉴》",
+        "chapter": "五行总论",
+        "quote": "夏令巳午未月，炎火燥土炽烈，多以壬癸亥子水润泽调候为贵。"
+      },
+      "enabled": true,
+      "priority": 62,
+      "requireHour": false,
+      "input": {
+        "description": "检查月令是否属夏季巳午未月，并评估水元素润燥调候状态",
+        "params": [
+          "monthBranch",
+          "wuxingScores",
+          "dayun",
+          "liunian"
+        ]
+      },
+      "references": [],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "branchMatch",
+            "pillar": "month",
+            "values": [
+              "巳",
+              "午",
+              "未"
+            ],
+            "desc": "生于夏季巳、午、未炎燥之月"
+          },
+          {
+            "op": "tiaoHouCheck",
+            "season": "summer",
+            "needWuxing": "水",
+            "minCount": 1,
+            "scope": "combined",
+            "mode": "has",
+            "desc": "原局或岁运见水润燥降温"
+          }
+        ],
+        "yingqiRule": {
+          "description": "金水润泽流年主烦躁平息、心清智明、事业顺畅",
+          "triggers": [
+            {
+              "type": "wuxing",
+              "targets": [
+                "水"
+              ],
+              "effect": "壬癸亥子水润泽之流年，燥气得济，利冷静决策、财富蓄积与康宁",
+              "tone": "auspicious"
+            },
+            {
+              "type": "wuxing",
+              "targets": [
+                "火"
+              ],
+              "effect": "火旺加剧炎燥之流年，注意情绪急躁、心火过盛或口舌冲突",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "穷通调候",
+          "夏炎得水",
+          "既济成象"
+        ],
+        "verdict": "夏月火炎土燥，局中或岁运得【水来润泽调候】，构成水火既济之清贵气韵。主性格虽热忱而不失冷静，能聚财守业、谋略深远。",
+        "yingqi": "金生水旺之大运及壬癸亥子流年最佳；忌火土叠燥之岁运。",
+        "impact": {
+          "stability": 6,
+          "pattern": 4
+        }
+      }
+    },
+    {
+      "id": "rule_ri_zuo_mu_ku_chong_kai",
+      "name": "日坐财官墓库逢冲开库",
+      "category": "调候与神煞",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷四·论杂气",
+        "quote": "杂气财官印绶，藏于辰戌丑未墓库之中，喜刑冲以发其财官。"
+      },
+      "enabled": true,
+      "priority": 64,
+      "requireHour": false,
+      "input": {
+        "description": "判断日支是否为辰戌丑未四库，且原局或岁运是否存在对库位之六冲",
+        "params": [
+          "dayBranch",
+          "natalRelations",
+          "luckRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "地支六冲开库"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "branchMatch",
+            "pillar": "day",
+            "values": [
+              "辰",
+              "戌",
+              "丑",
+              "未"
+            ],
+            "desc": "日支为辰戌丑未四墓库之一"
+          },
+          {
+            "op": "hasRelation",
+            "relType": "liu_chong",
+            "scope": "combined",
+            "involvePillar": "day",
+            "desc": "库位逢邻支或岁运六冲引动开库"
+          }
+        ],
+        "yingqiRule": {
+          "description": "逢对冲之流年（辰冲戌、丑冲未）为开库爆发之应期",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "liu_chong",
+              "involvePillar": "day",
+              "effect": "流年直冲日支墓库（开库之年），主藏蓄之财官或潜在变化集中释放",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "平",
+        "tags": [
+          "墓库逢冲",
+          "开库发越",
+          "杂气激发"
+        ],
+        "verdict": "日坐【辰戌丑未墓库】且见六冲开库。古法云“财官藏库喜冲开”，库中蕴藏之十神能量因冲而启，身强遇之主突发进财、骤然晋升；唯日支亦为夫妻宫，开库同时伴随家宅变动。",
+        "yingqi": "应于冲开日支墓库之流年，冲开即发，过冲则散。",
+        "impact": {
+          "wealth": 8,
+          "love": -4
+        }
+      }
+    },
+    {
+      "id": "rule_kui_gang_ri_zhu",
+      "name": "魁罡日主格（庚辰/庚戌/壬辰/戊戌）",
+      "category": "调候与神煞",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷九·论日德魁罡",
+        "quote": "壬辰庚戌与庚辰，戊戌魁罡四座神；不见财官刑煞并，身行旺地贵无伦。"
+      },
+      "enabled": true,
+      "priority": 66,
+      "requireHour": false,
+      "input": {
+        "description": "校验日柱是否为四大魁罡日柱，并参考日主旺衰与冲克情况",
+        "params": [
+          "dayPillar",
+          "dayMasterStrength",
+          "natalRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "魁罡忌见刑冲"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "pillarCheck",
+            "field": "dayPillar",
+            "values": [
+              "庚辰",
+              "庚戌",
+              "壬辰",
+              "戊戌"
+            ],
+            "desc": "日柱为庚辰、庚戌、壬辰、戊戌四大魁罡之一"
+          }
+        ],
+        "yingqiRule": {
+          "description": "身旺印比之年掌威权；逢财官相战或六冲日柱之年防刚折是非",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "正印",
+                "比肩"
+              ],
+              "effect": "身旺助魁罡之年，主决断立威、攻坚成名",
+              "tone": "auspicious"
+            },
+            {
+              "type": "relation",
+              "relType": "liu_chong",
+              "involvePillar": "day",
+              "effect": "流年冲动魁罡日柱，防性格过刚招非或突发风波",
+              "tone": "caution"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "魁罡格",
+          "刚毅果决",
+          "大权在握"
+        ],
+        "verdict": "日坐【魁罡神煞】。主聪明绝伦、性格刚毅果敢、好胜心强、嫉恶如仇且不拘小节，具备卓越组织掌权之象。身旺无刑冲者大贵；最忌财官太旺破魁罡及日支逢冲。",
+        "yingqi": "印比旺乡大发威福；遇财官刑冲日柱之流年宜收敛锋芒。",
+        "impact": {
+          "pattern": 6,
+          "career": 6,
+          "love": -4,
+          "personality": 4
+        }
+      }
+    },
+    {
+      "id": "rule_ri_lu_gui_shi",
+      "name": "日禄归时格",
+      "category": "时柱专论",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷三·论十干禄",
+        "quote": "日禄归时，乃日主禄神居于时支，号曰归禄；忌见官星与刑冲破禄。"
+      },
+      "enabled": true,
+      "priority": 70,
+      "requireHour": true,
+      "input": {
+        "description": "依赖时支参数：检验时支是否为日主之禄位，且局中官星与冲禄状态",
+        "params": [
+          "dayMaster",
+          "hourBranch",
+          "allStemsTenGods",
+          "natalRelations"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_lu_shen",
+          "type": "technique",
+          "label": "命带禄神条件"
+        },
+        {
+          "refId": "rel_liu_chong",
+          "type": "relation",
+          "label": "冲禄检测"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "pillarCheck",
+            "field": "isHourGuiLu",
+            "values": [
+              true
+            ],
+            "desc": "时支恰为日主临官禄位（日禄归时）"
+          },
+          {
+            "op": "logic",
+            "type": "not",
+            "desc": "时支禄位未被原局严重六冲",
+            "steps": [
+              {
+                "op": "hasRelation",
+                "relType": "liu_chong",
+                "scope": "natal",
+                "involvePillar": "hour",
+                "desc": "原局时支遭冲"
+              }
+            ]
+          }
+        ],
+        "yingqiRule": {
+          "description": "食伤生财或印比扶禄之年大吉；忌官星透出混禄及流年冲时支",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "食神",
+                "正财",
+                "偏财"
+              ],
+              "effect": "归禄逢食伤财星流年，中晚年福禄大增、事业收成丰厚",
+              "tone": "auspicious"
+            },
+            {
+              "type": "relation",
+              "relType": "liu_chong",
+              "involvePillar": "hour",
+              "effect": "流年六冲时支归禄，谨防晚辈事务操心、职业变动或损禄",
+              "tone": "inauspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "日禄归时",
+          "晚景福厚",
+          "依赖时柱"
+        ],
+        "verdict": "构成传统【日禄归时格】。时柱为归宿与晚年之宫，日主禄堂安居时支而不遭冲破，主中晚年根基稳固、自力丰足、子女贤孝且晚景从容有福。",
+        "yingqi": "中年后行食伤财旺之地最吉；忌岁运冲时支禄神及重见官煞填实。",
+        "impact": {
+          "stability": 8,
+          "wealth": 4
+        }
+      }
+    },
+    {
+      "id": "rule_shi_shang_pian_guan",
+      "name": "时上一位偏官贵格",
+      "category": "时柱专论",
+      "source": {
+        "book": "《三命通会》",
+        "chapter": "卷六·论时上一位贵",
+        "quote": "时上一位偏官，只要一位，不要多见；若身强有制伏，主大贵掌权。"
+      },
+      "enabled": true,
+      "priority": 72,
+      "requireHour": true,
+      "input": {
+        "description": "依赖时柱参数：检验时干透出七杀（或时支主气为七杀），且他柱无过多官杀混杂",
+        "params": [
+          "hourStem",
+          "hourTenGod",
+          "tenGodCounts",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [
+        {
+          "refId": "cond_guan_sha_hun_za",
+          "type": "technique",
+          "label": "官杀混杂检测（要求七杀清纯一位）"
+        }
+      ],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "pillarCheck",
+            "field": "hourTenGod",
+            "values": [
+              "七杀"
+            ],
+            "desc": "时干透出七杀（偏官）"
+          },
+          {
+            "op": "tenGodCount",
+            "target": [
+              "七杀"
+            ],
+            "scope": "stems",
+            "min": 1,
+            "max": 1,
+            "includeHidden": false,
+            "desc": "天干七杀仅一位清纯不重出"
+          },
+          {
+            "op": "notRef",
+            "refId": "cond_guan_sha_hun_za",
+            "scope": "natal",
+            "desc": "原局无正官混杂破其清纯"
+          }
+        ],
+        "yingqiRule": {
+          "description": "食伤制杀或印星化杀、身旺帮扶之岁运显贵发威",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "食神",
+                "正印",
+                "比肩"
+              ],
+              "effect": "制化或助身流年到位，主中晚年权威显赫、声望卓著",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "时上一位贵",
+          "偏官清纯",
+          "依赖时柱"
+        ],
+        "verdict": "构成【时上一位偏官贵格】。时柱独透一位七杀而不混杂，犹如一将当关，威而不乱。主性格沉毅有威信，中年之后易掌握核心权柄、创下不凡业绩。",
+        "yingqi": "中年后入身旺、印绶或食神制杀之岁运大贵。",
+        "impact": {
+          "career": 8,
+          "pattern": 6
+        }
+      }
+    },
+    {
+      "id": "rule_sui_yun_zhu_yong_shen",
+      "name": "岁运逢喜用神助旺",
+      "category": "调候与神煞",
+      "source": {
+        "book": "《滴天髓阐微》",
+        "chapter": "论岁运",
+        "quote": "命局如舟，岁运如风；喜用神得岁运扶起，则顺风行舟，诸事通达。"
+      },
+      "enabled": true,
+      "priority": 15,
+      "requireHour": false,
+      "input": {
+        "description": "核对大运与流年干支五行是否落入命局扶抑喜用神",
+        "params": [
+          "xiWuxing",
+          "dayun",
+          "liunian",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "yongShenMatch",
+            "pillar": "dayun",
+            "matchType": "xi",
+            "part": "any",
+            "desc": "大运干或支五行落入命局喜用神"
+          },
+          {
+            "op": "yongShenMatch",
+            "pillar": "liunian",
+            "matchType": "xi",
+            "part": "any",
+            "desc": "流年干或支五行同助命局喜用神"
+          }
+        ],
+        "yingqiRule": {
+          "description": "大运流年共振喜用，宜把握扩张、晋升、置业或考学契机",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "liu_he",
+              "effect": "合助喜用之年，事半功倍，多遇贵人引路",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "岁运喜用",
+          "顺风得势",
+          "黄金期"
+        ],
+        "verdict": "当前大运与流年双双贴合命局【喜用神】，岁运共振助起格局用神，正值人生阶段性顺风行舟之黄金窗口期，宜积极进取、落实重要规划。",
+        "yingqi": "即应于当前大运及喜用透干发力之流年。",
+        "impact": {
+          "pattern": 4,
+          "career": 6,
+          "wealth": 6,
+          "stability": 4
+        }
+      }
+    },
+    {
+      "id": "rule_sui_yun_ji_shen_gong_shen",
+      "name": "岁运逢忌神攻身警示",
+      "category": "刑冲合害与岁运",
+      "source": {
+        "book": "《滴天髓阐微》",
+        "chapter": "论岁运",
+        "quote": "岁运忌神并临，如逆水行舟，切忌盲动冒进，宜守成修养以待时。"
+      },
+      "enabled": true,
+      "priority": 16,
+      "requireHour": false,
+      "input": {
+        "description": "检测大运与流年干支是否同入命局忌神五行",
+        "params": [
+          "jiWuxing",
+          "dayun",
+          "liunian",
+          "dayMasterStrength"
+        ]
+      },
+      "references": [],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "yongShenMatch",
+            "pillar": "dayun",
+            "matchType": "ji",
+            "part": "branch",
+            "desc": "大运地支（提纲旺地）落入命局忌神"
+          },
+          {
+            "op": "yongShenMatch",
+            "pillar": "liunian",
+            "matchType": "ji",
+            "part": "any",
+            "desc": "流年干或支加重命局忌神之力"
+          }
+        ],
+        "yingqiRule": {
+          "description": "忌神叠见之流年以稳健防守、控制杠杆为主",
+          "triggers": [
+            {
+              "type": "relation",
+              "relType": "liu_chong",
+              "effect": "忌神再逢六冲引动，更宜谨慎投资、注意身心压力管理",
+              "tone": "inauspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "警示",
+        "tags": [
+          "岁运忌神",
+          "逆风守成",
+          "稳健避险"
+        ],
+        "verdict": "当前大运地支与流年同落命局【忌神】之乡，易感外部阻力增大、精力分散或收获不及预期。古法云“忌运宜守不宜攻”，此阶段重在夯实内功、控制风险，切忌盲目大额投资或情绪化变动。",
+        "yingqi": "应于忌神重叠之当前流年，待转入喜用流年即见回暖。",
+        "impact": {
+          "career": -6,
+          "wealth": -6,
+          "stability": -6
+        }
+      }
+    },
+    {
+      "id": "rule_cai_guan_you_gen",
+      "name": "财官通根真气格",
+      "category": "格局与十神",
+      "source": {
+        "book": "《子平真诠》",
+        "chapter": "第09章 论用神成败救应",
+        "quote": "用神透出天干，必得地支通根，方为有根真气；若虚浮无根，则华而不实。"
+      },
+      "enabled": true,
+      "priority": 25,
+      "requireHour": false,
+      "input": {
+        "description": "检验原局财星与正官是否透干通根有气且邻柱呼应",
+        "params": [
+          "allStemsTenGods",
+          "allBranchesHiddenTenGods",
+          "yearPillar",
+          "monthPillar",
+          "dayPillar"
+        ]
+      },
+      "references": [],
+      "algorithm": {
+        "mode": "all",
+        "steps": [
+          {
+            "op": "hasRoot",
+            "target": [
+              "正财",
+              "偏财"
+            ],
+            "scope": "natal",
+            "desc": "原局财星透出天干且地支通根有气"
+          },
+          {
+            "op": "hasRoot",
+            "target": [
+              "正官",
+              "七杀"
+            ],
+            "scope": "natal",
+            "desc": "原局官杀亦透出天干且地支通根有气"
+          },
+          {
+            "op": "isAdjacent",
+            "groupA": [
+              "正财",
+              "偏财"
+            ],
+            "groupB": [
+              "正官",
+              "七杀"
+            ],
+            "includeHidden": true,
+            "desc": "财星与官杀在相邻柱位紧贴相生"
+          }
+        ],
+        "yingqiRule": {
+          "description": "财官两气真通根，逢岁运助身或引旺财官之年即发福",
+          "triggers": [
+            {
+              "type": "tenGod",
+              "targets": [
+                "正财",
+                "正官"
+              ],
+              "effect": "财官真气引动，利职务晋升、实业营收与社会地位稳步抬升",
+              "tone": "auspicious"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "吉",
+        "tags": [
+          "真气通根",
+          "紧贴相生",
+          "厚重踏实"
+        ],
+        "verdict": "原局不仅【财官透干】，且在地支皆有强根承托，更兼【相邻紧贴相生】，非虚浮无根可比。主基础扎实、名利皆有实在根基，经得起大运流年考验。",
+        "yingqi": "逢印比助身或财官旺地之流年水到渠成。",
+        "impact": {
+          "career": 8,
+          "wealth": 8,
+          "pattern": 4
+        }
+      }
+    }
+  ]
+}

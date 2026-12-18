@@ -9,14 +9,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 
+from astrbot_plugin_ganzhi.bazi_cards import BaziRenderer  # noqa: E402
+from astrbot_plugin_ganzhi.bazi_engine import (  # noqa: E402
+    build_natal_report,
+    build_today_report,
+    build_year_report,
+)
 from astrbot_plugin_ganzhi.calendar_core import BEIJING, parse_profile, snapshot  # noqa: E402
 from astrbot_plugin_ganzhi.engine import build_report  # noqa: E402
 from astrbot_plugin_ganzhi.renderer import Renderer  # noqa: E402
 
 out = ROOT / ".dev" / "previews"
 out.mkdir(parents=True, exist_ok=True)
+
 renderer = Renderer()
-examples = []
+legacy_examples = []
 for name, command, profile, daily in (
     ("public", "/干支（未绑定）", None, False),
     ("personal", "/干支 辛巳；或绑定辛巳后 /干支", parse_profile("辛巳"), False),
@@ -28,7 +35,7 @@ for name, command, profile, daily in (
     path = out / f"{name}.png"
     report = build_report(cal, profile, daily)
     path.write_bytes(renderer.render(report))
-    examples.append({"command": command, "image": path.name, "instant": cal.instant})
+    legacy_examples.append({"command": command, "image": path.name, "instant": cal.instant})
     print(path)
     if name == "personal":
         data = {
@@ -44,31 +51,146 @@ for name, command, profile, daily in (
             json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
 
-cards = "\n".join(
-    f"<section><h2>{escape(item['command'])}</h2>"
-    f'<a href="{item["image"]}"><img src="{item["image"]}" '
-    f'alt="{escape(item["command"])}" loading="lazy"></a></section>'
-    for item in examples
-)
-(out / "index.html").write_text(
-    '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
-    '<meta name="viewport" content="width=device-width,initial-scale=1">'
-    "<title>干支 · 指令图片一览</title><style>"
-    "body{margin:0;background:#f3f0e7;color:#29362f;font:16px/1.7 system-ui,sans-serif}"
-    "header,main{max-width:1440px;margin:auto;padding:24px}h1{margin:0;font-size:28px}"
-    "p{margin:8px 0;color:#72796f}main{display:grid;grid-template-columns:"
-    "repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px;padding-top:0}"
-    "section{min-width:0}h2{font-size:18px;min-height:62px;margin:0 0 12px}"
-    "img{display:block;width:100%;border-radius:4px;border:1px solid #d9dcce}"
-    "</style><header><h1>干支 · 指令图片一览</h1>"
-    "<p>现代东方风格 · 同一渲染器实算：2026-10-06 北京时间，普通查询 14:00，日报 08:00。"
-    "示例资料不代表用户绑定。</p>"
-    "<p>/干支纪年法、/干支纪时法与/干支等价。Agent 默认也发送对应图片。"
-    "同一资料绑定后查询与临时输入的图片相同。</p>"
-    "<p>help、绑定、我的、解绑、日报开/关/状态返回文字；开启日报只确认订阅，"
-    "到设定时间才推送日报图，默认只发图片、不配文字、不调用日报模型。点击图片可查看原尺寸。</p></header><main>"
-    + cards
-    + "</main></html>\n",
-    encoding="utf-8",
-)
+bazi_renderer = BaziRenderer()
+demo_4pillar = parse_profile("19900515 10:30 男")
+demo_3pillar = parse_profile("19900515 男")
+today_instant = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)
+
+bazi_specs = [
+    (
+        "bazi_bind.png",
+        "/八字 绑定 19900515 10:30 男（四柱完整模式）",
+        bazi_renderer.render_bind_natal_flow(build_natal_report(demo_4pillar)),
+    ),
+    (
+        "bazi_bind_3pillar.png",
+        "/八字 绑定 19900515 男（缺时辰三柱模式）",
+        bazi_renderer.render_bind_natal_flow(build_natal_report(demo_3pillar)),
+    ),
+    (
+        "bazi_score.png",
+        "/八字 评分（原局综合评分与六维雷达）",
+        bazi_renderer.render_score_overall(build_natal_report(demo_4pillar)),
+    ),
+    (
+        "bazi_year_2026.png",
+        "/八字 2026（流年与关联大运对比）",
+        bazi_renderer.render_year_compare(build_year_report(demo_4pillar, 2026)),
+    ),
+    (
+        "bazi_today.png",
+        "/八字 今日（五层实算 · 仅呈今日运势）",
+        bazi_renderer.render_today_score(build_today_report(demo_4pillar, today_instant)),
+    ),
+]
+
+bazi_examples = []
+for fname, command, png_bytes in bazi_specs:
+    path = out / fname
+    path.write_bytes(png_bytes)
+    bazi_examples.append({"command": command, "image": fname})
+    print(path)
+
+
+def render_section_cards(items: list[dict]) -> str:
+    return "\n".join(
+        f'<article class="card">'
+        f"<h3>{escape(item['command'])}</h3>"
+        f'<a class="frame" href="{escape(item["image"])}" target="_blank" rel="noopener">'
+        f'<img src="{escape(item["image"])}" alt="{escape(item["command"])}" loading="lazy">'
+        f"</a></article>"
+        for item in items
+    )
+
+
+html = f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>干支 · 子平八字与指令图片一览</title>
+<style>
+:root {{
+  --paper: #F6F2E8;
+  --paper-edge: #ECE5D6;
+  --panel: #FBF8F1;
+  --ink: #232B26;
+  --sub: #5A635C;
+  --muted: #8A8F84;
+  --border: #CFC7B6;
+  --border-in: #E2DBCC;
+  --jade: #2E5E4E;
+  --cinnabar: #A63A2E;
+}}
+* {{ box-sizing: border-box; }}
+body {{
+  margin: 0;
+  color: var(--ink);
+  background: radial-gradient(ellipse at top, var(--paper), var(--paper-edge));
+  font: 15px/1.7 "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+}}
+.wrap {{ max-width: 1440px; margin: 0 auto; padding: 28px 24px 48px; }}
+header {{
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 24px 28px;
+  margin-bottom: 28px;
+  position: relative;
+}}
+header::after {{
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid var(--border-in);
+  pointer-events: none;
+}}
+h1 {{
+  margin: 0 0 8px;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 28px;
+}}
+h2 {{
+  margin: 28px 0 14px;
+  padding-left: 12px;
+  border-left: 3px solid var(--cinnabar);
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 21px;
+}}
+p {{ margin: 6px 0; color: var(--sub); }}
+.grid {{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 24px;
+}}
+.card {{
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 16px 18px 18px;
+}}
+.card h3 {{
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: var(--jade);
+  min-height: 44px;
+}}
+.frame {{ display: block; border: 1px solid var(--border-in); background: #F2EDE1; padding: 4px; }}
+.frame img {{ display: block; width: 100%; height: auto; }}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ganzhi 0.4.0 · 子平八字与干支纪时预览一览</h1>
+    <p>宋韵八字卡片使用内置裁剪可变字体（BaziSerif.ttf / BaziSans.ttf）+ 28 条古籍规则引擎实算；示范命例：19900515 10:30 男（及缺时辰三柱模式），今日参考时间 2026-12-18 14:00 北京时间。</p>
+    <p>经典公共与日报卡片使用 2026-10-06 北京时间（普通查询 14:00，日报 08:00）。示例资料不代表用户绑定；点击任意图片可查看原尺寸。</p>
+  </header>
+  <h2>一、子平八字宋韵卡片（/八字 绑定 · 评分 · 年份 · 今日）</h2>
+  <section class="grid">{render_section_cards(bazi_examples)}</section>
+  <h2>二、经典干支纪时与群日报卡片（/八字 · /干支 · /八字日报）</h2>
+  <section class="grid">{render_section_cards(legacy_examples)}</section>
+</div>
+</body>
+</html>
+"""
+(out / "index.html").write_text(html, encoding="utf-8")
 print(out / "index.html")

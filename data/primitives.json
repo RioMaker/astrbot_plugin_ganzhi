@@ -1,0 +1,207 @@
+{
+  "version": "1.0.0",
+  "description": "八字命理基础干支五行属性、地支关系（六合/六冲/三合/三会/三刑/六害）与常用技法引用词典",
+  "stems": {
+    "甲": { "wuxing": "木", "yinyang": "阳", "index": 0 },
+    "乙": { "wuxing": "木", "yinyang": "阴", "index": 1 },
+    "丙": { "wuxing": "火", "yinyang": "阳", "index": 2 },
+    "丁": { "wuxing": "火", "yinyang": "阴", "index": 3 },
+    "戊": { "wuxing": "土", "yinyang": "阳", "index": 4 },
+    "己": { "wuxing": "土", "yinyang": "阴", "index": 5 },
+    "庚": { "wuxing": "金", "yinyang": "阳", "index": 6 },
+    "辛": { "wuxing": "金", "yinyang": "阴", "index": 7 },
+    "壬": { "wuxing": "水", "yinyang": "阳", "index": 8 },
+    "癸": { "wuxing": "水", "yinyang": "阴", "index": 9 }
+  },
+  "branches": {
+    "子": { "wuxing": "水", "yinyang": "阳", "hidden": ["癸"], "season": "winter", "isTreasury": false, "index": 0 },
+    "丑": { "wuxing": "土", "yinyang": "阴", "hidden": ["己", "癸", "辛"], "season": "winter", "isTreasury": true, "treasuryOf": "金", "index": 1 },
+    "寅": { "wuxing": "木", "yinyang": "阳", "hidden": ["甲", "丙", "戊"], "season": "spring", "isTreasury": false, "index": 2 },
+    "卯": { "wuxing": "木", "yinyang": "阴", "hidden": ["乙"], "season": "spring", "isTreasury": false, "index": 3 },
+    "辰": { "wuxing": "土", "yinyang": "阳", "hidden": ["戊", "乙", "癸"], "season": "spring", "isTreasury": true, "treasuryOf": "水", "index": 4 },
+    "巳": { "wuxing": "火", "yinyang": "阴", "hidden": ["丙", "庚", "戊"], "season": "summer", "isTreasury": false, "index": 5 },
+    "午": { "wuxing": "火", "yinyang": "阳", "hidden": ["丁", "己"], "season": "summer", "isTreasury": false, "index": 6 },
+    "未": { "wuxing": "土", "yinyang": "阴", "hidden": ["己", "丁", "乙"], "season": "summer", "isTreasury": true, "treasuryOf": "木", "index": 7 },
+    "申": { "wuxing": "金", "yinyang": "阳", "hidden": ["庚", "壬", "戊"], "season": "autumn", "isTreasury": false, "index": 8 },
+    "酉": { "wuxing": "金", "yinyang": "阴", "hidden": ["辛"], "season": "autumn", "isTreasury": false, "index": 9 },
+    "戌": { "wuxing": "土", "yinyang": "阳", "hidden": ["戊", "辛", "丁"], "season": "autumn", "isTreasury": true, "treasuryOf": "火", "index": 10 },
+    "亥": { "wuxing": "水", "yinyang": "阴", "hidden": ["壬", "甲"], "season": "winter", "isTreasury": false, "index": 11 }
+  },
+  "wuxingRelations": {
+    "木": { "generates": "火", "controls": "土", "generatedBy": "水", "controlledBy": "金" },
+    "火": { "generates": "土", "controls": "金", "generatedBy": "木", "controlledBy": "水" },
+    "土": { "generates": "金", "controls": "水", "generatedBy": "火", "controlledBy": "木" },
+    "金": { "generates": "水", "controls": "木", "generatedBy": "土", "controlledBy": "火" },
+    "水": { "generates": "木", "controls": "火", "generatedBy": "金", "controlledBy": "土" }
+  },
+  "luMap": {
+    "甲": "寅", "乙": "卯", "丙": "巳", "丁": "午", "戊": "巳",
+    "己": "午", "庚": "申", "辛": "酉", "壬": "亥", "癸": "子"
+  },
+  "yangRenMap": {
+    "甲": "卯", "乙": "寅", "丙": "午", "丁": "巳", "戊": "午",
+    "己": "巳", "庚": "酉", "辛": "申", "壬": "子", "癸": "亥"
+  },
+  "relations": {
+    "rel_liu_he": {
+      "id": "rel_liu_he",
+      "relType": "liu_he",
+      "name": "地支六合",
+      "source": "《子平真诠·论刑冲会合解法》《三命通会·论支元六合》",
+      "pairs": [
+        { "a": "子", "b": "丑", "result": "土", "label": "子丑合化土" },
+        { "a": "寅", "b": "亥", "result": "木", "label": "寅亥合化木" },
+        { "a": "卯", "b": "戌", "result": "火", "label": "卯戌合化火" },
+        { "a": "辰", "b": "酉", "result": "金", "label": "辰酉合化金" },
+        { "a": "巳", "b": "申", "result": "水", "label": "巳申合化水" },
+        { "a": "午", "b": "未", "result": "火土", "label": "午未合化火土" }
+      ]
+    },
+    "rel_liu_chong": {
+      "id": "rel_liu_chong",
+      "relType": "liu_chong",
+      "name": "地支六冲",
+      "source": "《子平真诠·论刑冲会合解法》《三命通会·论冲击》",
+      "pairs": [
+        { "a": "子", "b": "午", "label": "子午相冲" },
+        { "a": "丑", "b": "未", "label": "丑未相冲" },
+        { "a": "寅", "b": "申", "label": "寅申相冲" },
+        { "a": "卯", "b": "酉", "label": "卯酉相冲" },
+        { "a": "辰", "b": "戌", "label": "辰戌相冲" },
+        { "a": "巳", "b": "亥", "label": "巳亥相冲" }
+      ]
+    },
+    "rel_san_he": {
+      "id": "rel_san_he",
+      "relType": "san_he",
+      "name": "地支三合",
+      "source": "《三命通会·论支元三合》",
+      "groups": [
+        { "branches": ["申", "子", "辰"], "result": "水", "label": "申子辰三合水局" },
+        { "branches": ["亥", "卯", "未"], "result": "木", "label": "亥卯未三合木局" },
+        { "branches": ["寅", "午", "戌"], "result": "火", "label": "寅午戌三合火局" },
+        { "branches": ["巳", "酉", "丑"], "result": "金", "label": "巳酉丑三合金局" }
+      ]
+    },
+    "rel_san_hui": {
+      "id": "rel_san_hui",
+      "relType": "san_hui",
+      "name": "地支三会",
+      "source": "《子平真诠·论刑冲会合解法》",
+      "groups": [
+        { "branches": ["寅", "卯", "辰"], "result": "木", "label": "寅卯辰三会东方木" },
+        { "branches": ["巳", "午", "未"], "result": "火", "label": "巳午未三会南方火" },
+        { "branches": ["申", "酉", "戌"], "result": "金", "label": "申酉戌三会西方金" },
+        { "branches": ["亥", "子", "丑"], "result": "水", "label": "亥子丑三会北方水" }
+      ]
+    },
+    "rel_xiang_xing": {
+      "id": "rel_xiang_xing",
+      "relType": "xiang_xing",
+      "name": "地支相刑（三刑/自刑）",
+      "source": "《三命通会·论三刑》",
+      "rules": [
+        { "type": "无恩之刑", "branches": ["寅", "巳", "申"], "minMatch": 2, "label": "寅巳申无恩之刑" },
+        { "type": "恃势之刑", "branches": ["丑", "戌", "未"], "minMatch": 2, "label": "丑戌未恃势之刑" },
+        { "type": "无礼之刑", "branches": ["子", "卯"], "minMatch": 2, "label": "子卯无礼之刑" },
+        { "type": "自刑", "selfBranches": ["辰", "午", "酉", "亥"], "label": "辰午酉亥自刑" }
+      ]
+    },
+    "rel_xiang_hai": {
+      "id": "rel_xiang_hai",
+      "relType": "xiang_hai",
+      "name": "地支六害（相穿）",
+      "source": "《三命通会·论六害》",
+      "pairs": [
+        { "a": "子", "b": "未", "label": "子未相害" },
+        { "a": "丑", "b": "午", "label": "丑午相害" },
+        { "a": "寅", "b": "巳", "label": "寅巳相害" },
+        { "a": "卯", "b": "辰", "label": "卯辰相害" },
+        { "a": "申", "b": "亥", "label": "申亥相害" },
+        { "a": "酉", "b": "戌", "label": "酉戌相害" }
+      ]
+    },
+    "rel_gan_he": {
+      "id": "rel_gan_he",
+      "relType": "gan_he",
+      "name": "天干五合",
+      "source": "《三命通会·论十干合》",
+      "pairs": [
+        { "a": "甲", "b": "己", "result": "土", "label": "甲己合化土" },
+        { "a": "乙", "b": "庚", "result": "金", "label": "乙庚合化金" },
+        { "a": "丙", "b": "辛", "result": "水", "label": "丙辛合化水" },
+        { "a": "丁", "b": "壬", "result": "木", "label": "丁壬合化木" },
+        { "a": "戊", "b": "癸", "result": "火", "label": "戊癸合化火" }
+      ]
+    },
+    "rel_gan_chong": {
+      "id": "rel_gan_chong",
+      "relType": "gan_chong",
+      "name": "天干相冲",
+      "source": "《子平真诠·论阴阳生克》",
+      "pairs": [
+        { "a": "甲", "b": "庚", "label": "甲庚相冲" },
+        { "a": "乙", "b": "辛", "label": "乙辛相冲" },
+        { "a": "丙", "b": "壬", "label": "丙壬相冲" },
+        { "a": "丁", "b": "癸", "label": "丁癸相冲" }
+      ]
+    }
+  },
+  "techniques": {
+    "tech_sha_yin_xiang_sheng": {
+      "id": "tech_sha_yin_xiang_sheng",
+      "name": "杀印相生",
+      "description": "局中见七杀（偏官）与印星（正印/偏印）同见，形成杀生印、印生身之通关结构"
+    },
+    "tech_shang_guan_pei_yin": {
+      "id": "tech_shang_guan_pei_yin",
+      "name": "伤官佩印",
+      "description": "局中见伤官泄秀太过或身弱，同时见正印/偏印制伤护身"
+    },
+    "tech_shi_shen_zhi_sha": {
+      "id": "tech_shi_shen_zhi_sha",
+      "name": "食神制杀",
+      "description": "局中七杀攻身，有食神出头制伏七杀"
+    },
+    "cond_cai_huai_yin": {
+      "id": "cond_cai_huai_yin",
+      "name": "财星坏印",
+      "description": "局中或岁运同时出现财星与印星，且财星强旺有直接克伤印星之象"
+    },
+    "cond_guan_sha_hun_za": {
+      "id": "cond_guan_sha_hun_za",
+      "name": "官杀混杂",
+      "description": "正官与七杀并见于天干或地支主气，格局不清"
+    },
+    "cond_shang_guan_jian_guan": {
+      "id": "cond_shang_guan_jian_guan",
+      "name": "伤官见官",
+      "description": "伤官与正官同见，伤官直克正官"
+    },
+    "cond_xiao_shen_duo_shi": {
+      "id": "cond_xiao_shen_duo_shi",
+      "name": "枭神夺食",
+      "description": "偏印（枭神）与食神同见，且无偏财制枭"
+    },
+    "cond_yang_ren": {
+      "id": "cond_yang_ren",
+      "name": "命带羊刃",
+      "description": "日主之禄前一位（帝旺之地）出现在月支或他柱地支"
+    },
+    "cond_lu_shen": {
+      "id": "cond_lu_shen",
+      "name": "命带禄神",
+      "description": "日主临官建禄之地出现在地支"
+    },
+    "cond_tian_ke_di_chong": {
+      "id": "cond_tian_ke_di_chong",
+      "name": "天克地冲",
+      "description": "两柱天干相克（或相冲）且地支六冲"
+    },
+    "cond_fu_yin": {
+      "id": "cond_fu_yin",
+      "name": "岁运伏吟",
+      "description": "大运或流年干支与原局某柱完全相同"
+    }
+  }
+}
