@@ -140,6 +140,38 @@ def test_birthday_no_time_and_future_rejection():
         parse_profile("20260925", today=date(2026, 9, 24))
 
 
+def test_compact_datetime_and_attached_gender_profiles():
+    p1 = parse_profile("199012031030")
+    assert p1.source == "birthday"
+    assert p1.birth_date == "1990-12-03"
+    assert p1.birth_time == "10:30"
+    assert p1.unknown_hour is False
+    assert p1.gender == ""
+
+    p2 = parse_profile("199012031030 男")
+    p3 = parse_profile("199012031030男")
+    assert p2 == p3
+    assert p2.gender == "male" and p2.birth_time == "10:30"
+
+    p4 = parse_profile("199012031030女")
+    assert p4.gender == "female" and p4.birth_date == "1990-12-03"
+
+    assert parse_profile("1990120310").birth_time == "10:00"
+    assert parse_profile("19901203103045").birth_time == "10:30"
+    assert parse_profile("19901203 1030").birth_time == "10:30"
+    assert parse_profile("1990/12/03 10:30") == p1
+
+    for bad in (
+        "199002301030",
+        "199012032530",
+        "199012031060",
+        "199012031030 14:00",
+        "199012031030 19901203",
+    ):
+        with pytest.raises(ValueError):
+            parse_profile(bad, today=date(2026, 12, 18))
+
+
 def test_ten_gods_known_table_and_all_pairs():
     assert [ten_god("甲", x) for x in STEMS] == [
         "比肩",

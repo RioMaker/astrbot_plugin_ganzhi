@@ -26,7 +26,7 @@ from .scheduler import DailyScheduler
 
 HELP_TEXT = """ganzhi · 子平八字排盘与干支纪时
 /八字：返回当前年、月、日、时四柱图片；已绑定则附日运和当前时辰宜忌。
-/八字 绑定 19900515 10:30 男：绑定完整阳历生辰，自动生成原局五行流通图。
+/八字 绑定 19900515 10:30 男：绑定完整阳历生辰（也支持 199012031030 紧凑格式），自动生成原局五行流通图。
 /八字 绑定 20010319 或 /八字 绑定 辛巳：也可仅绑阳历日期（三柱模式）或单柱/日主。
 /八字 评分 [临时生辰]：查看原局综合指数与六维雷达评分图。
 /八字 2026 [临时生辰]：查看指定年份（1900–2100）流年与关联大运对比评分。
@@ -217,7 +217,7 @@ def capture(event):
     )
 
 
-@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.4.0")
+@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.4.1")
 class GanzhiPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)

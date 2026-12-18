@@ -378,3 +378,18 @@ async def test_scheduler_lifecycle_cleans_task():
     assert p.scheduler.task is task
     await p.terminate()
     assert task.done() and p.scheduler.task is None
+
+
+async def test_bind_compact_datetime_string():
+    ctx, e = Context(), Event()
+    p = GanzhiPlugin(ctx, {})
+    res = await command(p, e, "绑定 199012031030")
+    chain = res[0]
+    assert [item.type for item in chain] == ["plain", "image"]
+    assert "已含出生时刻" in chain[0].text
+    assert chain[1].data.startswith(b"\x89PNG")
+    profile = await p._profile(capture(e))
+    assert profile is not None
+    assert profile.birth_date == "1990-12-03"
+    assert profile.birth_time == "10:30"
+    assert profile.unknown_hour is False

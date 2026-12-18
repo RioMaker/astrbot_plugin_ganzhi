@@ -98,6 +98,11 @@ def _parse_time_token(token: str) -> tuple[int, int] | None:
         if 0 <= hh <= 23 and 0 <= mm <= 59:
             return (hh, mm)
         raise ValueError("出生时刻无效，小时须为 0–23，分钟须为 0–59。")
+    if re.fullmatch(r"\d{4}", token):
+        hh, mm = int(token[:2]), int(token[2:])
+        if 0 <= hh <= 23 and 0 <= mm <= 59:
+            return (hh, mm)
+        raise ValueError("出生时刻无效，小时须为 0–23，分钟须为 0–59。")
     m = re.fullmatch(r"(\d{1,2})点半", token)
     if m:
         hh = int(m.group(1))
@@ -120,19 +125,59 @@ def _parse_date_token(token: str):
             return datetime.strptime(token, "%Y%m%d").date()
         except ValueError as exc:
             raise ValueError("阳历生日无效，请检查年月日，例如 20010319。") from exc
-    if re.fullmatch(r"\d{4}-\d{1,2}-\d{1,2}", token):
+    if re.fullmatch(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}", token):
         try:
-            return datetime.strptime(token, "%Y-%m-%d").date()
+            return datetime.strptime(token.replace("/", "-"), "%Y-%m-%d").date()
         except ValueError as exc:
             raise ValueError("阳历生日无效，请检查年月日，例如 2001-03-19。") from exc
     return None
+
+
+def _validate_hms(hh: int, mm: int, ss: int = 0) -> tuple[int, int]:
+    if not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+        raise ValueError("出生时刻无效，小时须为 0–23，分钟须为 0–59。")
+    return (hh, mm)
+
+
+def _parse_compact_datetime_token(token: str):
+    if re.fullmatch(r"\d{10}", token):
+        d = _parse_date_token(token[:8])
+        return d, _validate_hms(int(token[8:10]), 0)
+    if re.fullmatch(r"\d{12}", token):
+        d = _parse_date_token(token[:8])
+        return d, _validate_hms(int(token[8:10]), int(token[10:12]))
+    if re.fullmatch(r"\d{14}", token):
+        d = _parse_date_token(token[:8])
+        return d, _validate_hms(int(token[8:10]), int(token[10:12]), int(token[12:14]))
+    m = re.fullmatch(r"(\d{4}[-/]\d{1,2}[-/]\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?", token)
+    if m:
+        d = _parse_date_token(m.group(1))
+        ss = int(m.group(4)) if m.group(4) is not None else 0
+        return d, _validate_hms(int(m.group(2)), int(m.group(3)), ss)
+    return None
+
+
+def _split_attached_gender(tokens: list[str]) -> list[str]:
+    expanded: list[str] = []
+    for tok in tokens:
+        matched = False
+        for suffix in ("乾造", "坤造", "男", "女", "乾", "坤"):
+            if tok.endswith(suffix) and len(tok) > len(suffix):
+                prefix = tok[: -len(suffix)]
+                if any(ch.isdigit() for ch in prefix) or prefix.endswith("时"):
+                    expanded.extend((prefix, suffix))
+                    matched = True
+                    break
+        if not matched:
+            expanded.append(tok)
+    return expanded
 
 
 def parse_profile(value: str, today=None) -> Profile:
     text = value.strip()
     if not text:
         raise ValueError(
-            "请输入阳历生日 YYYYMMDD [HH:MM] [男/女]（如 19900515 10:30 男），"
+            "请输入阳历生日 YYYYMMDD [HH:MM] [男/女]（如 19900515 10:30 男 或 199012031030），"
             "或六十甲子日柱（如 辛巳），也可只填日主（如 辛）。"
         )
     if text in STEMS and len(text) == 1:
@@ -142,12 +187,21 @@ def parse_profile(value: str, today=None) -> Profile:
     if "农历" in text:
         raise ValueError("生日不支持农历输入，请先换算为阳历日期（如 20010319）。")
 
-    tokens = text.split()
+    tokens = _split_attached_gender(text.split())
     birth = None
     time_hm: tuple[int, int] | None = None
     gender = ""
 
     for tok in tokens:
+        dt_pair = _parse_compact_datetime_token(tok)
+        if dt_pair is not None:
+            if birth is not None:
+                raise ValueError("请只提供一个阳历出生日期。")
+            if time_hm is not None:
+                raise ValueError("请只提供一个出生时刻。")
+            birth, time_hm = dt_pair
+            continue
+
         d = _parse_date_token(tok)
         if d is not None:
             if birth is not None:
@@ -172,7 +226,7 @@ def parse_profile(value: str, today=None) -> Profile:
         raise ValueError(
             "无法识别的生辰参数「"
             + tok
-            + "」。请输入阳历生日 YYYYMMDD [HH:MM] [男/女]（如 19900515 10:30 男），"
+            + "」。请输入阳历生日 YYYYMMDD [HH:MM] [男/女]（如 19900515 10:30 男 或 199012031030），"
             "或六十甲子日柱（如 辛巳），也可只填日主（如 辛）。"
         )
 
