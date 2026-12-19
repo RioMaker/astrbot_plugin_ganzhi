@@ -434,3 +434,24 @@ async def test_new_paipan_dayun_this_year_and_nohour_score_commands():
     assert "准度有所下降" in no_hour_txt[0].text
     pp_txt = (await command(p, e, "200108231230"))[0]
     assert "专业排盘" in pp_txt[0].text and "综合指数" not in pp_txt[0].text
+
+
+async def test_male_and_female_score_cards_differ_and_mine_shows_gender():
+    ctx, e = Context(), Event()
+    p = GanzhiPlugin(ctx, {})
+
+    male_score = (await command(p, e, "评分 200512031030 男"))[0]
+    female_score = (await command(p, e, "评分 200512031030 女"))[0]
+    assert [x.type for x in male_score] == ["image"]
+    assert [x.type for x in female_score] == ["image"]
+    assert male_score[0].data != female_score[0].data
+
+    # Prefix-attached gender works for scoring and binding
+    female_prefix = (await command(p, e, "评分 女200512031030"))[0]
+    assert female_prefix[0].data == female_score[0].data
+
+    # No-hour bind preserves and displays gender in both confirm and /八字 我的
+    bind_chain = (await command(p, e, "绑定 20031201 女"))[0]
+    assert "女" in bind_chain[0].text
+    mine_text = (await command(p, e, "我的"))[0]
+    assert "女" in mine_text and "三柱模式" in mine_text

@@ -292,7 +292,7 @@ def capture(event):
     )
 
 
-@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.5.0")
+@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.5.1")
 class GanzhiPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -361,8 +361,15 @@ class GanzhiPlugin(Star):
             await self.put_kv_data(scope.profile_key, profile.to_dict())
         if profile.birth_date:
             hour_note = "缺出生时刻（三柱模式）" if profile.unknown_hour else "已含出生时刻"
+            gender_note = (
+                "男"
+                if profile.gender == "male"
+                else "女"
+                if profile.gender == "female"
+                else "未指定，默认男"
+            )
             confirm = (
-                f"已绑定你的阳历生日（{hour_note}），日柱为 {profile.day_pillar}。"
+                f"已绑定你的阳历生日（{hour_note} · {gender_note}），日柱为 {profile.day_pillar}。"
                 "以后可用 /八字 评分、/八字 2026、/八字 今日 或直接 /八字 查看分析。"
             )
         else:
@@ -501,16 +508,12 @@ class GanzhiPlugin(Star):
                         "尚未绑定。用 /八字 绑定 19900515 10:30 男 或 /八字 绑定 辛巳。"
                     )
                 elif p.birth_date:
+                    gender_text = (
+                        "男" if p.gender == "male" else "女" if p.gender == "female" else "未指定"
+                    )
                     if p.unknown_hour:
-                        detail = "阳历生日换算 · 缺出生时刻（三柱模式）"
+                        detail = f"阳历生日换算 · 缺出生时刻（三柱模式）/性别（{gender_text}）"
                     else:
-                        gender_text = (
-                            "男"
-                            if p.gender == "male"
-                            else "女"
-                            if p.gender == "female"
-                            else "未指定"
-                        )
                         detail = f"阳历生辰换算 · 已含出生时刻/性别（{gender_text}）"
                     yield event.plain_result(f"已绑定日柱/日主：{p.day_pillar}（{detail}）。")
                 else:

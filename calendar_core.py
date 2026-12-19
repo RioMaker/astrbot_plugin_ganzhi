@@ -161,11 +161,17 @@ def _split_attached_gender(tokens: list[str]) -> list[str]:
     expanded: list[str] = []
     for tok in tokens:
         matched = False
-        for suffix in ("乾造", "坤造", "男", "女", "乾", "坤"):
-            if tok.endswith(suffix) and len(tok) > len(suffix):
-                prefix = tok[: -len(suffix)]
+        for tag in ("乾造", "坤造", "男", "女", "乾", "坤"):
+            if tok.endswith(tag) and len(tok) > len(tag):
+                prefix = tok[: -len(tag)]
                 if any(ch.isdigit() for ch in prefix) or prefix.endswith("时"):
-                    expanded.extend((prefix, suffix))
+                    expanded.extend((prefix, tag))
+                    matched = True
+                    break
+            if tok.startswith(tag) and len(tok) > len(tag):
+                rest = tok[len(tag) :]
+                if any(ch.isdigit() for ch in rest):
+                    expanded.extend((tag, rest))
                     matched = True
                     break
         if not matched:

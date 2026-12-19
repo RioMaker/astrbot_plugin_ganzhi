@@ -1056,9 +1056,10 @@ class BaziRenderer:
             max_width=tw,
         )
 
+        direction_text = "顺行大运" if chart["startAgeInfo"]["isForward"] else "逆行大运"
         strength_line = (
             f"身{chart['dayMasterStrength']['level']}（同党占比{chart['dayMasterStrength']['score']}%），"
-            f"{'得月令生扶' if chart['dayMasterStrength']['deLing'] else '失月令'}"
+            f"{'得月令生扶' if chart['dayMasterStrength']['deLing'] else '失月令'} · {direction_text}"
         )
         c.text(
             strength_line,
@@ -1215,7 +1216,10 @@ class BaziRenderer:
             title_pill=f"{ln['tenGod']}流年",
             title_color=ELEMENT_COLORS[ln["stemWuxing"]],
             subtitle=header_sub,
-            right_top=f"{chart['pillars']['day']['ganZhi']}日柱 · 喜用 {xi_str}",
+            right_top=(
+                f"{chart['pillars']['day']['ganZhi']}日柱 · "
+                f"{'乾造' if chart['gender'] == 'male' else '坤造'} · 喜用 {xi_str}"
+            ),
             right_mid=f"原局四柱：{pillars_str}"
             if chart["pillars"].get("hour")
             else f"原局三柱：{pillars_str}",
@@ -1501,7 +1505,10 @@ class BaziRenderer:
             title_main="今日运势",
             title_pill="",
             title_color=INK,
-            subtitle=f"{day_p['ganZhi']}日柱 · 日主{chart['dayMaster']}({chart['dayMasterWuxing']}) · 今日主星：{ti['dayGod']}",
+            subtitle=(
+                f"{day_p['ganZhi']}日柱 · {'乾造' if chart['gender'] == 'male' else '坤造'} · "
+                f"日主{chart['dayMaster']}({chart['dayMasterWuxing']}) · 今日主星：{ti['dayGod']}"
+            ),
             right_top="",
             right_mid="",
             right_bot="",
@@ -2326,7 +2333,10 @@ class BaziRenderer:
             title_pill=title_pill,
             title_color=title_col,
             subtitle=sub,
-            right_top=f"{chart['pillars']['day']['ganZhi']}日柱 · 喜用 {xi_str}",
+            right_top=(
+                f"{chart['pillars']['day']['ganZhi']}日柱 · "
+                f"{'乾造' if chart['gender'] == 'male' else '坤造'} · 喜用 {xi_str}"
+            ),
             right_mid=f"原局：{pillars_str}",
             right_bot=r_bot,
         )

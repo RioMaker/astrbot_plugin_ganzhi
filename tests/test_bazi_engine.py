@@ -156,3 +156,63 @@ def test_paipan_dayun_and_no_hour_score_warning_text():
     no_hour_prof = parse_profile("20031201", today=date(2026, 12, 18))
     score_txt = format_bazi_text("score", build_natal_report(no_hour_prof))
     assert "未提供出生时辰" in score_txt and "准度有所下降" in score_txt
+
+
+@pytest.mark.parametrize(
+    "birth_str",
+    [
+        "19900515 10:30",
+        "20010823 12:30",
+        "20051203 10:30",
+        "20031201",
+    ],
+)
+def test_male_and_female_scores_differ_across_layers(birth_str):
+    instant = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)
+    male_prof = parse_profile(f"{birth_str} 男", today=date(2026, 12, 18))
+    female_prof = parse_profile(f"{birth_str} 女", today=date(2026, 12, 18))
+
+    m_natal = build_natal_report(male_prof)
+    f_natal = build_natal_report(female_prof)
+    assert m_natal["overall_res"]["scores"] != f_natal["overall_res"]["scores"]
+
+    m_dayun = build_dayun_report(male_prof, instant)
+    f_dayun = build_dayun_report(female_prof, instant)
+    assert m_dayun["dayun_res"]["scores"] != f_dayun["dayun_res"]["scores"]
+
+    m_year = build_year_report(male_prof, 2026)
+    f_year = build_year_report(female_prof, 2026)
+    assert m_year["year_res"]["scores"] != f_year["year_res"]["scores"]
+
+    m_today = build_today_report(male_prof, instant)
+    f_today = build_today_report(female_prof, instant)
+    assert m_today["today_info"]["res"]["scores"] != f_today["today_info"]["res"]["scores"]
+
+
+def test_gender_rule_impact_delta_and_attached_gender_parsing():
+    # Verify prefix and suffix attached gender tokens parse cleanly
+    for raw, expected_gender in (
+        ("女200512031030", "female"),
+        ("男200512031030", "male"),
+        ("坤造200512031030", "female"),
+        ("乾造200512031030", "male"),
+        ("200512031030女", "female"),
+    ):
+        prof = parse_profile(raw, today=date(2026, 12, 18))
+        assert prof.birth_date == "2005-12-03"
+        assert prof.birth_time == "10:30"
+        assert prof.gender == expected_gender
+
+    # Verify gender-specific rule impact weights differ when the same rule matches
+    from astrbot_plugin_ganzhi.bazi_engine import GENDER_RULE_IMPACT_DELTA, evaluate_all_rules
+
+    matched_diff = 0
+    for sample in ("19900515 10:30", "20010823 12:30", "20051203 10:30", "19950620 08:00"):
+        m_natal = build_natal_report(parse_profile(f"{sample} 男", today=date(2026, 12, 18)))
+        f_natal = build_natal_report(parse_profile(f"{sample} 女", today=date(2026, 12, 18)))
+        m_rules = {r["id"]: r["impact"] for r in evaluate_all_rules(m_natal["natal_chart"])}
+        f_rules = {r["id"]: r["impact"] for r in evaluate_all_rules(f_natal["natal_chart"])}
+        for rid in set(m_rules) & set(f_rules) & set(GENDER_RULE_IMPACT_DELTA):
+            assert m_rules[rid] != f_rules[rid], f"{rid} impact did not differ for {sample}"
+            matched_diff += 1
+    assert matched_diff > 0

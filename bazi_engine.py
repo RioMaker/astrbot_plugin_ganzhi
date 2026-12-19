@@ -70,6 +70,33 @@ TEN_GOD_SHORT = {
     "日主": "元",
 }
 
+# 《子平真诠》《三命通会》男女命（乾造/坤造）核心规则权重修正差值
+GENDER_RULE_IMPACT_DELTA: dict[str, dict[str, dict[str, int]]] = {
+    "rule_shang_guan_jian_guan": {"male": {"love": 4}, "female": {"love": -5}},
+    "rule_guan_sha_hun_za": {"male": {"love": 4}, "female": {"love": -4}},
+    "rule_bi_jie_duo_cai": {"male": {"love": -5}, "female": {"love": 3}},
+    "rule_cai_guan_shuang_mei": {"male": {"love": 2}, "female": {"love": 6}},
+    "rule_shi_shen_sheng_cai": {"male": {"love": 4}, "female": {"love": 1}},
+    "rule_shang_guan_pei_yin": {
+        "male": {"career": 2},
+        "female": {"love": 5, "stability": 3},
+    },
+    "rule_sha_yin_xiang_sheng": {
+        "male": {"career": 2},
+        "female": {"love": 4, "stability": 2},
+    },
+    "rule_kui_gang_ri_zhu": {
+        "male": {"career": 2, "love": 1},
+        "female": {"love": -3, "personality": 2},
+    },
+    "rule_yang_ren_jia_sha": {
+        "male": {"career": 2},
+        "female": {"love": -3, "stability": -2},
+    },
+    "rule_shi_shang_pian_guan": {"male": {"career": 2}, "female": {"love": 3}},
+    "rule_cai_guan_you_gen": {"male": {"wealth": 2, "love": 2}, "female": {"love": 4}},
+}
+
 _BIRTH_REQUIRED_MSG = "仅绑定了日柱或日干，请先用 /八字 绑定 YYYYMMDD [HH:MM] [男/女] 绑定阳历生日后再查看完整排盘与评分。"
 
 
@@ -974,6 +1001,16 @@ def evaluate_all_rules(chart: dict) -> list[dict]:
         outcomes = [_eval_step(s, chart, refs) for s in steps]
         matched = any(outcomes) if mode == "any" else all(outcomes)
         if matched:
+            impact = dict(rule["output"].get("impact", {}))
+            gender_delta = GENDER_RULE_IMPACT_DELTA.get(rule["id"], {}).get(
+                chart.get("gender", "male"), {}
+            )
+            for dim_k, delta_v in gender_delta.items():
+                new_val = impact.get(dim_k, 0) + delta_v
+                if new_val == 0:
+                    impact.pop(dim_k, None)
+                else:
+                    impact[dim_k] = new_val
             results.append(
                 {
                     "id": rule["id"],
@@ -984,11 +1021,84 @@ def evaluate_all_rules(chart: dict) -> list[dict]:
                     "category": rule["category"],
                     "level": rule["output"]["level"],
                     "tags": rule["output"].get("tags", []),
-                    "impact": rule["output"].get("impact", {}),
+                    "impact": impact,
                     "verdict": rule["output"].get("verdict", ""),
                 }
             )
     return results
+
+
+def _compute_spouse_star_delta(chart: dict) -> float:
+    """Differentiate natal love score between male (财为妻) and female (官杀为夫)."""
+    counts = chart["tenGodSummary"]["natalCounts"]
+    day_p = chart["pillars"]["day"]
+    spouse_palace = day_p.get("mainHiddenTenGod")
+    delta = 0.0
+    if chart.get("gender", "male") == "male":
+        zc = counts.get("正财", 0)
+        pc = counts.get("偏财", 0)
+        bj = counts.get("比肩", 0) + counts.get("劫财", 0)
+        ss = counts.get("食神", 0) + counts.get("伤官", 0)
+        if spouse_palace == "正财":
+            delta += 5.0
+        elif spouse_palace == "偏财":
+            delta += 2.0
+        elif spouse_palace == "劫财":
+            delta -= 4.0
+        if zc > 0 and pc == 0:
+            delta += 4.0
+        elif pc > 0 and zc == 0:
+            delta += 1.0
+        elif zc > 0 and pc > 0:
+            delta -= 1.0
+        else:
+            delta -= 5.0
+        if bj >= 3 and ss == 0:
+            delta -= 3.0
+        elif ss > 0 and (zc + pc) > 0:
+            delta += 1.5
+    else:
+        zg = counts.get("正官", 0)
+        qs = counts.get("七杀", 0)
+        sg = counts.get("伤官", 0)
+        yin = counts.get("正印", 0) + counts.get("偏印", 0)
+        if spouse_palace == "正官":
+            delta += 5.0
+        elif spouse_palace == "七杀":
+            delta += 1.0
+        elif spouse_palace == "伤官":
+            delta -= 5.0
+        if zg > 0 and qs == 0:
+            delta += 5.0
+        elif qs > 0 and zg == 0:
+            delta += 1.0
+        elif zg > 0 and qs > 0:
+            delta -= 3.0
+        else:
+            delta -= 5.0
+        if sg >= 2 and yin == 0:
+            delta -= 4.0
+        elif sg > 0 and yin > 0:
+            delta += 2.0
+    return delta
+
+
+def _compute_dayun_trend(chart: dict) -> float:
+    """Weighted alignment of the first 6 non-child Dayun steps with natal Xi/Ji."""
+    active = [d for d in chart.get("dayunList", []) if not d.get("isChildLimit")][:6]
+    if not active:
+        return 0.0
+    weights = (1.0, 1.2, 1.2, 1.0, 0.8, 0.6)
+    xi_wx = set(chart["yongShen"]["xiWuxing"])
+    ji_wx = set(chart["yongShen"]["jiWuxing"])
+    weighted_sum = 0.0
+    weight_total = 0.0
+    for d, w in zip(active, weights):
+        stem_xi = 1 if d["stemWuxing"] in xi_wx else -1 if d["stemWuxing"] in ji_wx else 0
+        branch_xi = 1 if d["branchWuxing"] in xi_wx else -1 if d["branchWuxing"] in ji_wx else 0
+        weighted_sum += (stem_xi * 2.5 + branch_xi * 3.5) * w
+        weight_total += w
+    return weighted_sum / weight_total if weight_total else 0.0
 
 
 def compute_layer_scores(
@@ -999,16 +1109,23 @@ def compute_layer_scores(
     is_balanced = dm_level in ("中和", "偏强", "偏弱")
     day_chong = any("day" in r["pillars"] for r in chart["natalRelations"]["liu_chong"])
     day_he = any("day" in r["pillars"] for r in chart["natalRelations"]["liu_he"])
+    luck_trend = _compute_dayun_trend(chart)
 
     scores = {
         "pattern": 62.0
         + (5 if is_balanced else -3)
-        + (4 if chart["yongShen"]["tiaoHou"].get("satisfied") else 0),
+        + (4 if chart["yongShen"]["tiaoHou"].get("satisfied") else 0)
+        + luck_trend * 0.4,
         "career": 62.0 + (4 if (counts.get("正官", 0) + counts.get("七杀", 0)) >= 1 else 0),
         "wealth": 61.0 + (4 if (counts.get("正财", 0) + counts.get("偏财", 0)) >= 1 else 0),
-        "love": 65.0 + (6 if day_he else 0) - (8 if day_chong else 0),
+        "love": 65.0
+        + (6 if day_he else 0)
+        - (8 if day_chong else 0)
+        + _compute_spouse_star_delta(chart),
         "personality": 66.0 + (4 if (counts.get("食神", 0) + counts.get("正印", 0)) >= 1 else 0),
-        "stability": 66.0 + (4 if chart["yongShen"]["tiaoHou"].get("satisfied") else 0),
+        "stability": 66.0
+        + (4 if chart["yongShen"]["tiaoHou"].get("satisfied") else 0)
+        + luck_trend,
     }
 
     for r in matched_rules:
@@ -1020,6 +1137,7 @@ def compute_layer_scores(
     weights = extra_weights or {"dayun": 1.0, "liunian": 0.85, "liumonth": 0.55, "liuday": 0.65}
     xi_wx = set(chart["yongShen"]["xiWuxing"])
     ji_wx = set(chart["yongShen"]["jiWuxing"])
+    gender = chart.get("gender", "male")
 
     for p in chart["extraPillars"]:
         w = weights.get(p["key"], 0.5)
@@ -1041,6 +1159,17 @@ def compute_layer_scores(
         else:
             scores["career"] += net * 0.4 * w
             scores["wealth"] += net * 0.4 * w
+
+        if gender == "male":
+            if tg in ("正财", "偏财") or main_tg in ("正财", "偏财"):
+                scores["love"] += (3.0 if net >= 0 else -1.5) * w
+            elif (tg in ("比肩", "劫财") or main_tg in ("比肩", "劫财")) and net < 0:
+                scores["love"] -= 2.0 * w
+        else:
+            if tg in ("正官", "七杀") or main_tg in ("正官", "七杀"):
+                scores["love"] += (3.0 if net >= 0 else -1.5) * w
+            elif (tg == "伤官" or main_tg == "伤官") and net < 0:
+                scores["love"] -= 2.5 * w
 
         luck_chong = chart["luckRelations"]["liu_chong"]
         luck_he = chart["luckRelations"]["liu_he"]
