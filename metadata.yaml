@@ -1,7 +1,7 @@
 name: astrbot_plugin_ganzhi
 display_name: ganzhi · 子平八字与干支纪时
 desc: 宋韵新中式子平八字排盘与原局/流年/今日多层评分卡片、阳历生辰与日柱绑定、五行流通与十神日运参考，以及默认纯图片的群订阅日报。
-version: "0.5.1"
+version: "0.5.2"
 author: Rio
 repo: ""
 astrbot_version: ">=4.24.0"

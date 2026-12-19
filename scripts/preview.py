@@ -27,11 +27,9 @@ out.mkdir(parents=True, exist_ok=True)
 renderer = Renderer()
 legacy_examples = []
 for name, command, profile, daily in (
-    ("public", "/干支（未绑定）", None, False),
-    ("personal", "/干支 辛巳；或绑定辛巳后 /干支", parse_profile("辛巳"), False),
-    ("birthday", "/干支 20010319；或绑定该阳历生日后 /干支", parse_profile("20010319"), False),
-    ("stem", "/干支 甲；或绑定甲日主后 /干支", parse_profile("甲"), False),
-    ("daily", "/干支日报 开 → 每日 08:00 推送", None, True),
+    ("public", "/八字 此刻（当前公共四柱）", None, False),
+    ("birthday", "/八字 20010319（示例）", parse_profile("20010319"), False),
+    ("daily", "/八字日报 开 → 每日 08:00 推送", None, True),
 ):
     cal = snapshot(datetime(2026, 10, 6, 8 if daily else 14, tzinfo=BEIJING))
     path = out / f"{name}.png"
@@ -39,10 +37,10 @@ for name, command, profile, daily in (
     path.write_bytes(renderer.render(report))
     legacy_examples.append({"command": command, "image": path.name, "instant": cal.instant})
     print(path)
-    if name == "personal":
+    if name == "birthday":
         data = {
             "source": "lunar-python 1.4.8 + ganzhi 本地规则引擎；固定时间的真实计算结果",
-            "example_profile": "辛巳（演示输入，不表示当前用户已绑定）",
+            "example_profile": "20010319（演示输入，不表示当前用户已绑定）",
             "calendar": report["calendar"],
             "pillars": report["pillar_graph"]["columns"],
             "day_overview": report["day_flow"]["display_summary"],
@@ -57,6 +55,7 @@ bazi_renderer = BaziRenderer()
 demo_4pillar = parse_profile("19900515 10:30 男")
 demo_3pillar = parse_profile("19900515 男")
 demo_paipan = parse_profile("200108231230 男")
+demo_bazi_pillars = parse_profile("庚午 辛巳 庚辰 辛巳 女")
 demo_nohour_score = parse_profile("20031201")
 today_instant = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)
 
@@ -70,6 +69,11 @@ bazi_specs = [
         "bazi_paipan.png",
         "/八字 200108231230（专业排盘：干支流通 + 大运 + 当前大运流年）",
         bazi_renderer.render_paipan_card(build_paipan_report(demo_paipan, today_instant)),
+    ),
+    (
+        "bazi_paipan_pillars.png",
+        "/八字 庚午 辛巳 庚辰 辛巳 女（四柱干支直接输入排盘）",
+        bazi_renderer.render_paipan_card(build_paipan_report(demo_bazi_pillars, today_instant)),
     ),
     (
         "bazi_paipan_nohour.png",

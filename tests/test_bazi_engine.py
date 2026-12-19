@@ -13,7 +13,7 @@ from astrbot_plugin_ganzhi.bazi_engine import (
     evaluate_all_rules,
     format_bazi_text,
 )
-from astrbot_plugin_ganzhi.calendar_core import BEIJING, parse_profile
+from astrbot_plugin_ganzhi.calendar_core import BEIJING, Profile, parse_profile
 
 
 @pytest.mark.parametrize(
@@ -121,18 +121,48 @@ def test_zi_vs_midnight_boundary_and_today_isolation():
 
 
 def test_non_birthday_profile_rejected_in_bazi_reports():
-    for raw in ("辛巳", "辛"):
-        prof = parse_profile(raw)
-        with pytest.raises(ValueError, match="绑定阳历生日"):
+    for prof in (Profile("pillar", "辛巳", "辛巳"), Profile("stem", "辛", "辛")):
+        with pytest.raises(ValueError, match="已停用"):
             build_natal_report(prof)
-        with pytest.raises(ValueError, match="绑定阳历生日"):
+        with pytest.raises(ValueError, match="已停用"):
             build_paipan_report(prof)
-        with pytest.raises(ValueError, match="绑定阳历生日"):
+        with pytest.raises(ValueError, match="已停用"):
             build_dayun_report(prof)
-        with pytest.raises(ValueError, match="绑定阳历生日"):
+        with pytest.raises(ValueError, match="已停用"):
             build_year_report(prof, 2026)
-        with pytest.raises(ValueError, match="绑定阳历生日"):
+        with pytest.raises(ValueError, match="已停用"):
             build_today_report(prof, datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING))
+
+
+def test_four_pillar_input_matches_solar_birth_reports():
+    today = date(2026, 12, 19)
+    instant = datetime(2026, 12, 19, 11, 0, tzinfo=BEIJING)
+    for gender in ("男", "女"):
+        solar_p = parse_profile(f"19900515 10:30 {gender}", today=today)
+        bazi_p = parse_profile(f"庚午 辛巳 庚辰 辛巳 {gender}", today=today)
+        assert (
+            build_natal_report(bazi_p)["overall_res"] == build_natal_report(solar_p)["overall_res"]
+        )
+        assert (
+            build_paipan_report(bazi_p, instant)["active_dayun"]
+            == build_paipan_report(solar_p, instant)["active_dayun"]
+        )
+        assert (
+            build_dayun_report(bazi_p, instant)["dayun_res"]
+            == build_dayun_report(solar_p, instant)["dayun_res"]
+        )
+        assert (
+            build_year_report(bazi_p, 2026)["year_res"]
+            == build_year_report(solar_p, 2026)["year_res"]
+        )
+        assert (
+            build_today_report(bazi_p, instant)["today_info"]["res"]
+            == build_today_report(solar_p, instant)["today_info"]["res"]
+        )
+
+    bazi_3 = parse_profile("庚午 辛巳 庚辰 女", today=today)
+    txt_3 = format_bazi_text("score", build_natal_report(bazi_3))
+    assert "未提供出生时辰" in txt_3 and "准度有所下降" in txt_3
 
 
 def test_paipan_dayun_and_no_hour_score_warning_text():

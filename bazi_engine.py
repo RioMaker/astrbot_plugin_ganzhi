@@ -97,7 +97,10 @@ GENDER_RULE_IMPACT_DELTA: dict[str, dict[str, dict[str, int]]] = {
     "rule_cai_guan_you_gen": {"male": {"wealth": 2, "love": 2}, "female": {"love": 4}},
 }
 
-_BIRTH_REQUIRED_MSG = "仅绑定了日柱或日干，请先用 /八字 绑定 YYYYMMDD [HH:MM] [男/女] 绑定阳历生日后再查看完整排盘与评分。"
+_BIRTH_REQUIRED_MSG = (
+    "旧版单日柱/日主绑定已停用，请先用 /八字 绑定 YYYYMMDD [HH:MM] [男/女]"
+    " 或四柱干支（如 庚午 辛巳 庚辰 辛巳 男）重新绑定后再查看完整排盘与评分。"
+)
 
 
 def clamp_score(value: float) -> int:

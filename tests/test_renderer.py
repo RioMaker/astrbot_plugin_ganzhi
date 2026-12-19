@@ -1,7 +1,7 @@
 from datetime import datetime
 from io import BytesIO
 
-from astrbot_plugin_ganzhi.calendar_core import BEIJING, parse_profile, snapshot
+from astrbot_plugin_ganzhi.calendar_core import BEIJING, Profile, parse_profile, snapshot
 from astrbot_plugin_ganzhi.engine import build_report
 from astrbot_plugin_ganzhi.renderer import FONT_PATH, Renderer, compact_text
 from fontTools.ttLib import TTFont
@@ -14,10 +14,10 @@ def test_png_variants_and_character_coverage():
     cal = snapshot(datetime(2026, 9, 24, 8, tzinfo=BEIJING))
     for profile, daily in (
         (None, False),
-        (parse_profile("辛巳"), False),
-        (parse_profile("丁未"), False),
+        (Profile("pillar", "辛巳", "辛巳"), False),
+        (Profile("pillar", "丁未", "丁未"), False),
         (parse_profile("20010319"), False),
-        (parse_profile("甲"), False),
+        (Profile("stem", "甲", "甲"), False),
         (None, True),
     ):
         report = build_report(cal, profile, daily)

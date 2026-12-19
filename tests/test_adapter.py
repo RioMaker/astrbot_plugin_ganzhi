@@ -26,8 +26,7 @@ async def test_binding_persists_and_temporary_input_does_not_overwrite():
     assert "辛巳" in result[0][0].text
     assert "2001-03-19" not in result[0][0].text and "20010319" not in result[0][0].text
     assert result[0][1].data.startswith(b"\x89PNG")
-    assert (await plugin._report(capture(e)))["personal"]["master"] == "辛"
-    assert (await plugin._report(capture(e), "甲子"))["personal"]["master"] == "甲"
+    assert (await plugin._report())["personal"] is None
     reloaded = GanzhiPlugin(Context(ctx.db), {})
     assert (await reloaded._profile(capture(e))).day_pillar == "辛巳"
 
@@ -47,13 +46,24 @@ async def test_binding_persists_and_temporary_input_does_not_overwrite():
     assert await reloaded._profile(capture(e)) is None
 
 
-async def test_my_and_single_pillar_bind_guidance():
+async def test_my_and_single_pillar_closed():
     plugin, e = GanzhiPlugin(Context(), {}), Event()
     assert "尚未绑定" in (await command(plugin, e, "我的"))[0]
 
-    pillar_reply = (await command(plugin, e, "绑定 辛巳"))[0]
-    assert isinstance(pillar_reply, str) and "辛巳" in pillar_reply and "阳历生日" in pillar_reply
-    assert "辛巳" in (await command(plugin, e, "我的"))[0]
+    for rejected in ("绑定 辛巳", "绑定 辛", "辛巳", "辛"):
+        reply = (await command(plugin, e, rejected))[0]
+        assert isinstance(reply, str) and "已关闭" in reply
+
+    tail_now = (await command(plugin, e, "此刻 辛巳"))[0]
+    assert isinstance(tail_now, str) and "已关闭" in tail_now
+
+    # Legacy single-pillar KV record prompts rebinding instead of crashing
+    scope = capture(e)
+    await plugin.put_kv_data(
+        scope.profile_key, {"source": "pillar", "value": "辛巳", "day_pillar": "辛巳"}
+    )
+    assert "已停用" in (await command(plugin, e, "我的"))[0]
+    assert "已停用" in (await command(plugin, e, "评分"))[0]
 
     await command(plugin, e, "绑定 20010319")
     my_3 = (await command(plugin, e, "我的"))[0]
@@ -70,10 +80,6 @@ async def test_my_and_single_pillar_bind_guidance():
 async def test_bazi_score_year_and_today_commands():
     plugin, e = GanzhiPlugin(Context(), {}), Event()
     assert "尚未绑定" in (await command(plugin, e, "评分"))[0]
-
-    await command(plugin, e, "绑定 辛巳")
-    need_birth = (await command(plugin, e, "评分"))[0]
-    assert isinstance(need_birth, str) and "绑定阳历生日" in need_birth
 
     # 3-pillar birthday binding works for /八字 评分
     await command(plugin, e, "绑定 20010319")
@@ -126,7 +132,7 @@ async def test_analyze_tool_modes_and_privacy():
         assert ctx.sent[0][1].chain[0].type == "image"
         data = json.loads(out.split("\n", 1)[1])
         if mode == "now":
-            assert "calculated" in data
+            assert data["calculated"]["personal"] is None
         else:
             assert data["mode"] == mode
             if mode == "year":
@@ -145,10 +151,10 @@ async def test_analyze_tool_modes_and_privacy():
 
 async def test_profile_isolation_across_users_and_platform_instances():
     p = GanzhiPlugin(Context(), {})
-    await p._bind(capture(Event()), "辛巳")
+    await p._bind(capture(Event()), "庚午 辛巳 庚辰 辛巳 女")
     assert await p._profile(capture(Event(user="other"))) is None
     assert await p._profile(capture(Event(platform="other-bot"))) is None
-    assert (await p._profile(capture(Event(group="other-group")))).day_pillar == "辛巳"
+    assert (await p._profile(capture(Event(group="other-group")))).day_pillar == "庚辰"
 
 
 @pytest.mark.parametrize(
@@ -215,8 +221,9 @@ async def test_image_command_and_invalid_input():
     assert now_res[0][0].type == "image" and now_res[0][0].data.startswith(b"\x89PNG")
     assert "阳历" in (await command(p, e, "help"))[0]
     assert "六十甲子" in (await command(p, e, "甲丑"))[0]
+    assert "已关闭" in (await command(p, e, "辛巳"))[0]
     p.renderer = None
-    assert (await command(p, e, "辛巳"))[0][0].type == "plain"
+    assert (await command(p, e, "此刻"))[0][0].type == "plain"
     p.bazi_renderer = None
     assert (
         "指南" in (await command(p, e, ""))[0][0].text
@@ -237,18 +244,19 @@ async def test_llm_payload_binding_and_original_route():
         return await get(key, default)
 
     p.get_kv_data = mutate_event
-    payload = await p.analyze_tool(e)
+    payload = await p.analyze_tool(e, mode="score")
     report = json.loads(payload.split("\n", 1)[1])
-    assert report["calculated"]["personal"]["day_pillar"] == "辛巳"
+    assert report["pillars"]["day"]["ganZhi"] == "辛巳"
     assert "2001-03-19" not in payload
     assert ctx.sent[0][0] == original
-    assert "reference_document" in report
+    assert "已关闭" in await p.analyze_tool(e, profile="辛巳", mode="now")
 
 
 async def test_profile_tool_only_current_sender():
     p, e = GanzhiPlugin(Context(), {}), Event()
-    assert "已绑定" in await p.profile_tool(e, "bind", "壬寅")
-    assert "壬寅" in await p.profile_tool(e)
+    assert "已关闭" in await p.profile_tool(e, "bind", "壬寅")
+    assert "已绑定" in await p.profile_tool(e, "bind", "庚午 辛巳 庚辰 辛巳 女")
+    assert "庚午 辛巳 庚辰 辛巳" in await p.profile_tool(e)
     assert "尚未" in await p.profile_tool(Event(user="stranger"))
     assert "删除" in await p.profile_tool(e, "unbind")
 
@@ -325,7 +333,7 @@ async def test_opt_in_rule_text_does_not_call_model():
     await p._publish_daily("qq-one:GroupMessage:20001", instant, guard)
     chain = ctx.sent[0][1].chain
     assert [item.type for item in chain] == ["image", "plain"]
-    report = await p._report(capture(Event()), instant=instant)
+    report = await p._report(instant=instant)
     assert compact_text(report).splitlines()[1] in chain[1].text
     assert all(stem in chain[1].text for stem in "甲乙丙丁戊己庚辛壬癸")
     assert ctx.prompts == []
@@ -455,3 +463,29 @@ async def test_male_and_female_score_cards_differ_and_mine_shows_gender():
     assert "女" in bind_chain[0].text
     mine_text = (await command(p, e, "我的"))[0]
     assert "女" in mine_text and "三柱模式" in mine_text
+
+
+async def test_four_pillar_end_to_end_commands_hide_solar_date():
+    ctx, e = Context(), Event()
+    p = GanzhiPlugin(ctx, {})
+
+    bind_chain = (await command(p, e, "绑定 庚午 辛巳 庚辰 辛巳 女"))[0]
+    assert [x.type for x in bind_chain] == ["plain", "image"]
+    assert "庚午 辛巳 庚辰 辛巳" in bind_chain[0].text
+    assert "1990-05-15" not in bind_chain[0].text and "19900515" not in bind_chain[0].text
+    mine_text = (await command(p, e, "我的"))[0]
+    assert "庚午 辛巳 庚辰 辛巳" in mine_text and "女" in mine_text
+    assert "1990-05-15" not in mine_text and "19900515" not in mine_text
+
+    for cmd in (
+        "庚午辛巳庚辰辛巳男",
+        "评分 庚午 辛巳 庚辰 辛巳 女",
+        "大运 庚午 辛巳 庚辰 辛巳 女",
+        "今年 庚午 辛巳 庚辰 辛巳 女",
+        "今日 庚午 辛巳 庚辰 辛巳 女",
+    ):
+        res = (await command(p, e, cmd))[0]
+        assert [x.type for x in res] == ["image"] and res[0].data.startswith(b"\x89PNG")
+
+    # Temporary four-pillar input must not overwrite binding
+    assert (await p._profile(capture(e))).gender == "female"

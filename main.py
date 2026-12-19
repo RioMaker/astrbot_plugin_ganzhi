@@ -29,14 +29,15 @@ from .scheduler import DailyScheduler
 HELP_TEXT = """ganzhi · 子平八字排盘与干支纪时
 /八字：返回大字极简版使用指南图片。
 /八字 绑定 199012031030 男：绑定完整阳历生辰（也支持 19900515 10:30 男），自动生成原局五行流通图。
-/八字 绑定 20010319 或 /八字 绑定 辛巳：也可仅绑阳历日期（三柱模式）或单柱/日主。
-/八字 200108231230：临时专业排盘（干支流通、全部大运与当前大运流年，不含评分）。
-/八字 评分 [临时生辰]：查看原局综合指数与六维雷达评分图（无时辰按三柱推演并提示准度）。
-/八字 大运 [临时生辰]：查看当前所在大运综合评分与本步十年流年。
-/八字 今年 / /八字 2026 [临时生辰]：查看今年或指定年份流年与关联大运对比评分。
-/八字 今日 [临时生辰]：查看今日流日综合评分、六维表现与宜忌雅笺。
-/八字 此刻 / /八字 辛巳 / /八字 辛：查看当前时刻四柱与个人日运。
-/八字 我的：查看绑定日柱与生辰完整度（不回显阳历原日期）。
+/八字 绑定 庚午 辛巳 庚辰 辛巳 女：也可直接绑定四柱干支（或三柱干支，支持连写/分隔符/柱名）。
+/八字 绑定 20010319：仅绑阳历日期（三柱模式）并生成原局五行流通图。
+/八字 200108231230 或 /八字 庚午 辛巳 庚辰 辛巳 女：临时专业排盘（干支流通、大运与十年流年，不含评分）。
+/八字 评分 [临时生辰或四柱]：查看原局综合指数与六维雷达评分图（无时辰按三柱推演并提示准度）。
+/八字 大运 [临时生辰或四柱]：查看当前所在大运综合评分与本步十年流年。
+/八字 今年 / /八字 2026 [临时生辰或四柱]：查看今年或指定年份流年与关联大运对比评分。
+/八字 今日 [临时生辰或四柱]：查看今日流日综合评分、六维表现与宜忌雅笺。
+/八字 此刻：查看当前时刻公共四柱图（已关闭单日主个人日运查询）。
+/八字 我的：查看绑定四柱/日柱与完整度（不回显阳历原日期）。
 /八字 解绑：删除自己的绑定。
 /八字 help：纯文本帮助。
 
@@ -45,7 +46,7 @@ HELP_TEXT = """ganzhi · 子平八字排盘与干支纪时
 群主、群管理员、AstrBot 管理员可开关；包含五行流通与十天干日主简览。
 
 别名 /干支、/干支纪年法、/干支纪时法 与 /八字 完全等效；/干支日报 等与 /八字日报 等效。
-生日默认且只接受阳历，不接受农历；临时分析不覆盖绑定。
+生日默认且只接受阳历，不接受农历；已关闭单独录入/查询日柱或日主功能；临时分析不覆盖绑定。
 默认北京时间、立春换年、节气换月、零点换日；当前配置：{boundary}。
 缺出生时刻时不虚构时柱，按三柱模式排盘；群内图片与工具结果均隐藏完整阳历生日。"""
 
@@ -292,7 +293,7 @@ def capture(event):
     )
 
 
-@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.5.1")
+@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.5.2")
 class GanzhiPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -346,11 +347,18 @@ class GanzhiPlugin(Star):
         stored = await self.get_kv_data(scope.profile_key, None)
         if stored is None:
             return None
+        if isinstance(stored, dict) and stored.get("source") in {"stem", "pillar"}:
+            raise ValueError(
+                "旧版单日柱/日主绑定已停用，请使用 /八字 绑定 重新录入阳历生辰"
+                "（如 199012031030 男）或四柱干支（如 庚午 辛巳 庚辰 辛巳 男），"
+                "或使用 /八字 解绑。"
+            )
         try:
             return parse_profile(stored["value"])
         except (ValueError, KeyError, TypeError):
             raise ValueError(
-                "已保存的日主资料无法读取，请使用 /八字 绑定 重新录入，或 /八字 解绑。"
+                "旧版或已保存的资料无法读取，请使用 /八字 绑定 重新录入阳历生辰或四柱干支，"
+                "或 /八字 解绑。"
             ) from None
 
     async def _bind_profile(self, scope, content):
@@ -359,23 +367,26 @@ class GanzhiPlugin(Star):
             raise ValueError("无法识别当前用户。")
         async with self.profile_lock:
             await self.put_kv_data(scope.profile_key, profile.to_dict())
-        if profile.birth_date:
-            hour_note = "缺出生时刻（三柱模式）" if profile.unknown_hour else "已含出生时刻"
-            gender_note = (
-                "男"
-                if profile.gender == "male"
-                else "女"
-                if profile.gender == "female"
-                else "未指定，默认男"
-            )
+        hour_note = "缺出生时刻（三柱模式）" if profile.unknown_hour else "已含出生时刻"
+        gender_note = (
+            "男"
+            if profile.gender == "male"
+            else "女"
+            if profile.gender == "female"
+            else "未指定，默认男"
+        )
+        if profile.source == "bazi":
+            pillars_text = " ".join(profile.pillars)
+            scope_note = "三柱模式（缺时柱）" if profile.unknown_hour else "四柱完整"
             confirm = (
-                f"已绑定你的阳历生日（{hour_note} · {gender_note}），日柱为 {profile.day_pillar}。"
-                "以后可用 /八字 评分、/八字 2026、/八字 今日 或直接 /八字 查看分析。"
+                f"已绑定你的四柱干支：{pillars_text}（{scope_note} · {gender_note}），"
+                f"日柱为 {profile.day_pillar}。"
+                "以后可用 /八字 评分、/八字 大运、/八字 今年 或 /八字 今日 查看分析。"
             )
         else:
             confirm = (
-                f"已绑定你的日主资料，日柱/日主为 {profile.day_pillar}。"
-                "可随时补充阳历生日（如 /八字 绑定 19900515 10:30 男）解锁原局流通图与评分。"
+                f"已绑定你的阳历生日（{hour_note} · {gender_note}），日柱为 {profile.day_pillar}。"
+                "以后可用 /八字 评分、/八字 大运、/八字 今年 或 /八字 今日 查看分析。"
             )
         return profile, confirm
 
@@ -386,7 +397,7 @@ class GanzhiPlugin(Star):
     async def _unbind(self, scope):
         async with self.profile_lock:
             await self.delete_kv_data(scope.profile_key)
-        return "已删除你的日主绑定。"
+        return "已删除你的八字绑定。"
 
     async def _resolve_bazi_profile(self, scope, content=""):
         supplied = str(content or "").strip()
@@ -395,7 +406,8 @@ class GanzhiPlugin(Star):
         profile = await self._profile(scope)
         if profile is None:
             raise ValueError(
-                "尚未绑定生辰资料。请先用 /八字 绑定 YYYYMMDD [HH:MM] [男/女]，或在指令后附带阳历生辰。"
+                "尚未绑定生辰资料。请先用 /八字 绑定 YYYYMMDD [HH:MM] [男/女]"
+                " 或四柱干支（如 庚午 辛巳 庚辰 辛巳 男），或在指令后附带参数。"
             )
         return profile
 
@@ -441,10 +453,9 @@ class GanzhiPlugin(Star):
             else ""
         )
 
-    async def _report(self, scope, content="", instant=None):
+    async def _report(self, instant=None):
         instant = instant or now_beijing()
-        profile = parse_profile(content) if content else await self._profile(scope)
-        return build_report(snapshot(instant, self.boundary), profile)
+        return build_report(snapshot(instant, self.boundary), profile=None)
 
     async def _components(self, report, *, image_only=False):
         if self.renderer is not None:
@@ -505,53 +516,56 @@ class GanzhiPlugin(Star):
                 p = await self._profile(scope)
                 if not p:
                     yield event.plain_result(
-                        "尚未绑定。用 /八字 绑定 19900515 10:30 男 或 /八字 绑定 辛巳。"
+                        "尚未绑定。用 /八字 绑定 199012031030 男 或 /八字 绑定 庚午 辛巳 庚辰 辛巳 女。"
                     )
-                elif p.birth_date:
+                else:
                     gender_text = (
                         "男" if p.gender == "male" else "女" if p.gender == "female" else "未指定"
                     )
-                    if p.unknown_hour:
+                    if p.source == "bazi":
+                        scope_text = "三柱模式" if p.unknown_hour else "四柱完整"
+                        yield event.plain_result(
+                            f"已绑定四柱干支：{' '.join(p.pillars)}（{scope_text}/性别（{gender_text}），日柱：{p.day_pillar}）。"
+                        )
+                    elif p.unknown_hour:
                         detail = f"阳历生日换算 · 缺出生时刻（三柱模式）/性别（{gender_text}）"
+                        yield event.plain_result(f"已绑定日柱/日主：{p.day_pillar}（{detail}）。")
                     else:
                         detail = f"阳历生辰换算 · 已含出生时刻/性别（{gender_text}）"
-                    yield event.plain_result(f"已绑定日柱/日主：{p.day_pillar}（{detail}）。")
-                else:
-                    yield event.plain_result(
-                        f"已绑定日柱/日主：{p.day_pillar}（直接指定，可补充阳历生日解锁完整排盘与评分）。"
-                    )
+                        yield event.plain_result(f"已绑定日柱/日主：{p.day_pillar}（{detail}）。")
             else:
                 parts = text.split(maxsplit=1)
                 head = parts[0] if parts else ""
                 tail = parts[1].strip() if len(parts) > 1 else ""
                 if head == "绑定":
                     profile, confirm_text = await self._bind_profile(scope, tail)
-                    if profile.birth_date:
-                        natal_bundle = await asyncio.to_thread(
-                            build_natal_report, profile, self.boundary
-                        )
-                        if self.bazi_renderer is not None:
-                            try:
-                                async with self.render_gate:
-                                    png = await asyncio.to_thread(
-                                        self.bazi_renderer.render_bind_natal_flow, natal_bundle
-                                    )
-                                yield event.chain_result(
-                                    [Plain(confirm_text), Image.fromBytes(png)]
+                    natal_bundle = await asyncio.to_thread(
+                        build_natal_report, profile, self.boundary
+                    )
+                    if self.bazi_renderer is not None:
+                        try:
+                            async with self.render_gate:
+                                png = await asyncio.to_thread(
+                                    self.bazi_renderer.render_bind_natal_flow, natal_bundle
                                 )
-                                return
-                            except Exception as exc:
-                                logger.warning(f"ganzhi 原局流通图生成失败：{type(exc).__name__}")
-                        yield event.chain_result(
-                            [Plain(confirm_text + "\n" + format_bazi_text("natal", natal_bundle))]
-                        )
-                    else:
-                        yield event.plain_result(confirm_text)
+                            yield event.chain_result([Plain(confirm_text), Image.fromBytes(png)])
+                            return
+                        except Exception as exc:
+                            logger.warning(f"ganzhi 原局流通图生成失败：{type(exc).__name__}")
+                    yield event.chain_result(
+                        [Plain(confirm_text + "\n" + format_bazi_text("natal", natal_bundle))]
+                    )
                 elif head == "日报":
                     yield event.plain_result(await self._daily_switch(scope, tail or "状态"))
                 elif head in {"此刻", "当前"}:
-                    report = await self._report(scope, tail, instant)
-                    yield event.chain_result(await self._components(report))
+                    if tail:
+                        yield event.plain_result(
+                            "已关闭按单日主查看个人日运功能；查看当前公共四柱请发 /八字 此刻，"
+                            "查看个人今日运势请用 /八字 今日，排盘请直接输入阳历生辰或四柱干支。"
+                        )
+                    else:
+                        report = await self._report(instant)
+                        yield event.chain_result(await self._components(report))
                 elif head == "评分":
                     profile = await self._resolve_bazi_profile(scope, tail)
                     bundle = await asyncio.to_thread(build_natal_report, profile, self.boundary)
@@ -577,14 +591,10 @@ class GanzhiPlugin(Star):
                     yield event.chain_result(await self._bazi_components("today", bundle))
                 else:
                     parsed = parse_profile(text)
-                    if parsed.source == "birthday":
-                        bundle = await asyncio.to_thread(
-                            build_paipan_report, parsed, instant, self.boundary
-                        )
-                        yield event.chain_result(await self._bazi_components("paipan", bundle))
-                    else:
-                        report = await self._report(scope, text, instant)
-                        yield event.chain_result(await self._components(report))
+                    bundle = await asyncio.to_thread(
+                        build_paipan_report, parsed, instant, self.boundary
+                    )
+                    yield event.chain_result(await self._bazi_components("paipan", bundle))
         except ValueError as exc:
             yield event.plain_result(str(exc))
         except Exception as exc:
@@ -612,12 +622,12 @@ class GanzhiPlugin(Star):
         mode: str = "now",
         year: str = "",
     ) -> str:
-        """查询当前干支日运、原局五行流通、原局评分、指定流年对比或今日运势，返回脱敏计算事实供解读。生日默认且只接受阳历。未给资料时优先使用当前发送人的绑定；此工具不会写入绑定。
+        """查询当前公共四柱、原局五行流通、专业排盘、原局评分、当前大运、指定流年对比或今日运势，返回脱敏计算事实供解读。生日默认且只接受阳历，也支持直接输入四柱干支。已关闭单日主日运查询。
 
         Args:
-            profile(string): 可留空，或阳历生辰如 19900515 10:30 男、阳历生日如 20010319、日柱如 辛巳、日主如 辛。用户说农历时先让其换成阳历，不得当作阳历。
+            profile(string): 可留空，或阳历生辰如 19900515 10:30 男、阳历生日如 20010319、四柱干支如 庚午 辛巳 庚辰 辛巳 女。用户说农历时先让其换成阳历，不得当作阳历。
             send_image(boolean): 是否同时向当前会话发送对应图片，默认 true。
-            mode(string): 查询模式，可选 now（当前干支日运，默认）、natal（原局五行流通）、paipan（专业排盘大运流年）、score（原局综合评分）、dayun（当前大运评分）、year（指定年份与大运对比）、today（今日运势评分）。
+            mode(string): 查询模式，可选 now（当前公共四柱，默认，不带 profile）、natal（原局五行流通）、paipan（专业排盘大运流年）、score（原局综合评分）、dayun（当前大运评分）、year（指定年份与大运对比）、today（今日运势评分）。
             year(string): 当 mode 为 year 时指定 4 位公历年份如 2026（也支持 今年）；留空默认当年。
         """
         scope, instant = capture(event), now_beijing()
@@ -625,7 +635,9 @@ class GanzhiPlugin(Star):
         mode_norm = str(mode or "now").strip().lower()
         try:
             if mode_norm == "now":
-                report = await self._report(scope, supplied, instant)
+                if supplied:
+                    return "已关闭单日主日运查询，个人分析请使用 mode='today'、'paipan'、'score'、'dayun' 或 'year'。"
+                report = await self._report(instant)
                 components = await self._components(report) if send_image else None
                 payload_text = agent_payload(report)
             elif mode_norm in {"natal", "paipan", "score", "dayun", "year", "today"}:
@@ -684,11 +696,11 @@ class GanzhiPlugin(Star):
     async def profile_tool(
         self, event: AstrMessageEvent, action: str = "view", profile: str = ""
     ) -> str:
-        """管理当前发送人自己的生日/日柱。只有用户明确要求记住、绑定、修改或删除时才用 bind/unbind；临时分析请调用 ganzhi_analyze。
+        """管理当前发送人自己的阳历生辰或四柱干支绑定。只有用户明确要求记住、绑定、修改或删除时才用 bind/unbind；临时分析请调用 ganzhi_analyze。已关闭单独录入日柱或日主功能。
 
         Args:
-            action(string): view 查看自己的日柱，bind 绑定或覆盖自己的资料，unbind 删除自己的资料。
-            profile(string): bind 时必填；支持阳历生辰如 19900515 10:30 男、阳历生日如 20010319、日柱如 辛巳 或日主如 辛。默认阳历，不接受农历。
+            action(string): view 查看自己的绑定摘要，bind 绑定或覆盖自己的资料，unbind 删除自己的资料。
+            profile(string): bind 时必填；支持阳历生辰如 19900515 10:30 男、阳历生日如 20010319 或四柱干支如 庚午 辛巳 庚辰 辛巳 女。默认阳历，不接受农历或单日柱。
         """
         scope = capture(event)
         try:
@@ -698,7 +710,11 @@ class GanzhiPlugin(Star):
                 return await self._unbind(scope)
             if action == "view":
                 p = await self._profile(scope)
-                return f"已绑定日柱/日主：{p.day_pillar}。" if p else "尚未绑定日主资料。"
+                if not p:
+                    return "尚未绑定八字资料。"
+                if p.source == "bazi":
+                    return f"已绑定四柱干支：{' '.join(p.pillars)}（日柱：{p.day_pillar}）。"
+                return f"已绑定日柱：{p.day_pillar}。"
             return "action 只能是 view、bind 或 unbind。"
         except ValueError as exc:
             return str(exc)

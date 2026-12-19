@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from lunar_python import Solar
 
@@ -27,6 +27,7 @@ class Profile:
     birth_time: str = ""
     gender: str = ""
     unknown_hour: bool = True
+    pillars: tuple[str, ...] = ()
 
     @property
     def stem(self) -> str:
@@ -83,6 +84,16 @@ def snapshot(instant: datetime, boundary: str = "midnight") -> CalendarSnapshot:
 
 _MALE_TOKENS = {"男", "乾", "乾造", "male", "m"}
 _FEMALE_TOKENS = {"女", "坤", "坤造", "female", "f"}
+_GENDER_TAGS = ("乾造", "坤造", "男", "女", "乾", "坤")
+_GANZHI_CHARS = set(STEMS + BRANCHES)
+_SINGLE_PILLAR_CLOSED_MSG = (
+    "已关闭单独录入/查询日柱或日主功能。"
+    "请输入完整阳历生辰（如 199012031030 男 或 20010319）或四柱干支（如 庚午 辛巳 庚辰 辛巳 男）。"
+)
+_INVALID_PROFILE_MSG = (
+    "请输入阳历生辰 YYYYMMDD [HH:MM] [男/女]（如 199012031030 男 或 20010319），"
+    "或四柱干支（如 庚午 辛巳 庚辰 辛巳 男）。生日不支持农历输入。"
+)
 
 
 def _parse_time_token(token: str) -> tuple[int, int] | None:
@@ -161,16 +172,20 @@ def _split_attached_gender(tokens: list[str]) -> list[str]:
     expanded: list[str] = []
     for tok in tokens:
         matched = False
-        for tag in ("乾造", "坤造", "男", "女", "乾", "坤"):
+        for tag in _GENDER_TAGS:
             if tok.endswith(tag) and len(tok) > len(tag):
                 prefix = tok[: -len(tag)]
-                if any(ch.isdigit() for ch in prefix) or prefix.endswith("时"):
+                if (
+                    any(ch.isdigit() for ch in prefix)
+                    or prefix.endswith("时")
+                    or any(ch in _GANZHI_CHARS for ch in prefix)
+                ):
                     expanded.extend((prefix, tag))
                     matched = True
                     break
             if tok.startswith(tag) and len(tok) > len(tag):
                 rest = tok[len(tag) :]
-                if any(ch.isdigit() for ch in rest):
+                if any(ch.isdigit() for ch in rest) or any(ch in _GANZHI_CHARS for ch in rest):
                     expanded.extend((tag, rest))
                     matched = True
                     break
@@ -179,21 +194,182 @@ def _split_attached_gender(tokens: list[str]) -> list[str]:
     return expanded
 
 
+def _is_datetime_or_time_token(tok: str) -> bool:
+    if _parse_compact_datetime_token(tok) is not None or _parse_date_token(tok) is not None:
+        return True
+    try:
+        return _parse_time_token(tok) is not None
+    except ValueError:
+        return True
+
+
+def _extract_pillar_tokens(raw_tokens: list[str]) -> tuple[list[str], str] | None:
+    """Parse 3- or 4-pillar Ganzhi input; reject single stem/pillar and mixed date+Ganzhi."""
+    expanded: list[str] = []
+    for tok in raw_tokens:
+        if _is_datetime_or_time_token(tok):
+            expanded.append(tok)
+            continue
+        low = tok.lower()
+        if low in _MALE_TOKENS or low in _FEMALE_TOKENS:
+            expanded.append(tok)
+            continue
+        # Handle punctuation-joined Ganzhi strings like "庚午,辛巳,庚辰,辛巳女"
+        for part in _split_attached_gender([tok]):
+            if part.lower() in _MALE_TOKENS or part.lower() in _FEMALE_TOKENS:
+                expanded.append(part)
+            elif _is_datetime_or_time_token(part):
+                expanded.append(part)
+            else:
+                pieces = [
+                    p
+                    for p in re.split(r"[,，、\-/]+|(?:年柱|月柱|日柱|时柱|[年月日时])+", part)
+                    if p
+                ]
+                if pieces:
+                    for sub in pieces:
+                        expanded.extend(_split_attached_gender([sub]))
+                else:
+                    expanded.append(part)
+
+    non_gender: list[str] = []
+    gender = ""
+    for tok in expanded:
+        low = tok.lower()
+        if low in _MALE_TOKENS or low in _FEMALE_TOKENS:
+            if gender:
+                raise ValueError("请只指定一次性别（男/女）。")
+            gender = "male" if low in _MALE_TOKENS else "female"
+            continue
+        non_gender.append(tok)
+
+    if not non_gender:
+        return None
+
+    has_date_or_time = any(_is_datetime_or_time_token(t) for t in non_gender)
+    has_ganzhi_char = any(
+        not _is_datetime_or_time_token(t) and any(ch in _GANZHI_CHARS for ch in t)
+        for t in non_gender
+    )
+    if not has_ganzhi_char:
+        return None
+    if has_date_or_time:
+        raise ValueError("请择一提供阳历生辰或四柱干支，不要混填。")
+
+    # Reject non-Ganzhi characters inside suspected Ganzhi input
+    if any(not t or any(ch not in _GANZHI_CHARS for ch in t) for t in non_gender):
+        raise ValueError(
+            "四柱干支格式无效，请输入有效的六十甲子四柱（如 庚午 辛巳 庚辰 辛巳 男）。"
+        )
+
+    if len(non_gender) == 1 and len(non_gender[0]) == 1 and non_gender[0] in STEMS:
+        raise ValueError(_SINGLE_PILLAR_CLOSED_MSG)
+
+    pillars: list[str] = []
+    for tok in non_gender:
+        if len(tok) == 2:
+            if tok not in CYCLE:
+                raise ValueError(
+                    f"「{tok}」不是有效的六十甲子干支，请核对四柱（如 庚午 辛巳 庚辰 辛巳 男）。"
+                )
+            pillars.append(tok)
+        elif len(tok) >= 4 and len(tok) % 2 == 0:
+            for i in range(0, len(tok), 2):
+                pair = tok[i : i + 2]
+                if pair not in CYCLE:
+                    raise ValueError(
+                        f"「{pair}」不是有效的六十甲子干支，请核对四柱（如 庚午 辛巳 庚辰 辛巳 男）。"
+                    )
+                pillars.append(pair)
+        else:
+            raise ValueError(
+                "四柱干支格式无效，请输入完整的四柱（8字）或三柱（6字），如 庚午 辛巳 庚辰 辛巳 男。"
+            )
+
+    if len(pillars) == 1:
+        raise ValueError(_SINGLE_PILLAR_CLOSED_MSG)
+    if len(pillars) not in (3, 4):
+        raise ValueError(
+            "请提供完整的四柱（年月日时，8字）或三柱（年月日，6字）干支，例如 庚午 辛巳 庚辰 辛巳 男。"
+        )
+    return pillars, gender
+
+
+def _resolve_bazi_to_solar(pillars: tuple[str, ...], today_date: date) -> tuple[str, str, bool]:
+    """Reverse-resolve 4 or 3 Ganzhi pillars to the latest valid solar date <= today_date."""
+    if len(pillars) == 4:
+        y_gz, m_gz, d_gz, h_gz = pillars
+        candidates = []
+        for sect in (2, 1):
+            for s in Solar.fromBaZi(y_gz, m_gz, d_gz, h_gz, sect, 1900):
+                yr, mo, dy = s.getYear(), s.getMonth(), s.getDay()
+                if 1900 <= yr <= 2100 and date(yr, mo, dy) <= today_date:
+                    candidates.append((yr, mo, dy, s.getHour(), s.getMinute()))
+            if candidates:
+                break
+        if not candidates:
+            raise ValueError(
+                "该四柱干支组合在 1900 年至今历法中无法匹配，"
+                "请核对年/月/日/时柱是否符合五虎遁与五鼠遁，或改用阳历生辰（如 199012031030 男）。"
+            )
+        yr, mo, dy, hh, mm = max(candidates)
+        return f"{yr:04d}-{mo:02d}-{dy:02d}", f"{hh:02d}:{mm:02d}", False
+
+    y_gz, m_gz, d_gz = pillars
+    day_stem_idx = STEMS.index(d_gz[0])
+    seen_dates: set[date] = set()
+    for br_idx in (6, 4, 10, 0, 11):  # 午、辰、戌、子、亥
+        probe_stem = STEMS[((day_stem_idx % 5) * 2 + br_idx) % 10]
+        probe_hour_gz = probe_stem + BRANCHES[br_idx]
+        for s in Solar.fromBaZi(y_gz, m_gz, d_gz, probe_hour_gz, 2, 1900):
+            yr, mo, dy = s.getYear(), s.getMonth(), s.getDay()
+            if 1900 <= yr <= 2100:
+                cand = date(yr, mo, dy)
+                if cand <= today_date:
+                    seen_dates.add(cand)
+    if not seen_dates:
+        raise ValueError(
+            "该三柱干支组合在 1900 年至今历法中无法匹配，"
+            "请核对年/月/日柱是否符合五虎遁，或改用阳历生辰（如 20010319）。"
+        )
+    exact_matches = []
+    for cand in sorted(seen_dates):
+        snap = snapshot(datetime(cand.year, cand.month, cand.day, 12, 0, tzinfo=BEIJING))
+        if (snap.year, snap.month, snap.day) == (y_gz, m_gz, d_gz):
+            exact_matches.append(cand)
+    chosen = max(exact_matches) if exact_matches else max(seen_dates)
+    return chosen.isoformat(), "", True
+
+
 def parse_profile(value: str, today=None) -> Profile:
     text = value.strip()
     if not text:
-        raise ValueError(
-            "请输入阳历生日 YYYYMMDD [HH:MM] [男/女]（如 19900515 10:30 男 或 199012031030），"
-            "或六十甲子日柱（如 辛巳），也可只填日主（如 辛）。"
-        )
-    if text in STEMS and len(text) == 1:
-        return Profile("stem", text, text)
-    if text in CYCLE:
-        return Profile("pillar", text, text)
+        raise ValueError(_INVALID_PROFILE_MSG)
     if "农历" in text:
-        raise ValueError("生日不支持农历输入，请先换算为阳历日期（如 20010319）。")
+        raise ValueError(
+            "生日不支持农历输入，请先换算为阳历日期（如 20010319）或直接输入四柱干支（如 庚午 辛巳 庚辰 辛巳 男）。"
+        )
 
+    today_date = today or now_beijing().date()
     tokens = _split_attached_gender(text.split())
+
+    pillar_parsed = _extract_pillar_tokens(tokens)
+    if pillar_parsed is not None:
+        pillar_list, gender = pillar_parsed
+        pillars_tuple = tuple(pillar_list)
+        birth_date, birth_time, unknown_hour = _resolve_bazi_to_solar(pillars_tuple, today_date)
+        norm_value = " ".join([*pillar_list, *([gender] if gender else [])])
+        return Profile(
+            source="bazi",
+            value=norm_value,
+            day_pillar=pillar_list[2],
+            birth_date=birth_date,
+            birth_time=birth_time,
+            gender=gender,
+            unknown_hour=unknown_hour,
+            pillars=pillars_tuple,
+        )
+
     birth = None
     time_hm: tuple[int, int] | None = None
     gender = ""
@@ -229,19 +405,11 @@ def parse_profile(value: str, today=None) -> Profile:
             time_hm = tm
             continue
 
-        raise ValueError(
-            "无法识别的生辰参数「"
-            + tok
-            + "」。请输入阳历生日 YYYYMMDD [HH:MM] [男/女]（如 19900515 10:30 男 或 199012031030），"
-            "或六十甲子日柱（如 辛巳），也可只填日主（如 辛）。"
-        )
+        raise ValueError("无法识别的生辰参数「" + tok + "」。" + _INVALID_PROFILE_MSG)
 
     if birth is None:
-        raise ValueError(
-            "请输入阳历生日 YYYYMMDD [HH:MM] [男/女]（如 20010319），或六十甲子日柱（如 辛巳），"
-            "也可只填日主（如 辛）。生日不支持农历输入。"
-        )
-    if not 1900 <= birth.year <= 2100 or birth > (today or now_beijing().date()):
+        raise ValueError(_INVALID_PROFILE_MSG)
+    if not 1900 <= birth.year <= 2100 or birth > today_date:
         raise ValueError("生日须在 1900 年至今天之间，不能填写未来日期。")
 
     unknown_hour = time_hm is None

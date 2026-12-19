@@ -7,6 +7,7 @@ from astrbot_plugin_ganzhi.calendar_core import (
     BEIJING,
     CYCLE,
     STEMS,
+    Profile,
     parse_profile,
     snapshot,
 )
@@ -124,11 +125,60 @@ def test_sixty_days_and_midnight_rollover():
         "",
         "辛巳/../../",
         "辛巳 甲子",
+        "辛巳",
+        "辛",
+        "辛巳 男",
+        "甲子",
+        "庚午 辛巳",
+        "甲子 甲子 甲子 甲子",
+        "19900515 庚午 辛巳 庚辰 辛巳",
     ],
 )
 def test_reject_invalid_profile(value):
     with pytest.raises(ValueError):
         parse_profile(value, today=date(2026, 9, 24))
+
+
+def test_bazi_four_and_three_pillar_parsing():
+    today = date(2026, 12, 19)
+    # Equivalent 4-pillar formats all reverse-resolve to 1990-05-15 10:00
+    variants = [
+        ("庚午 辛巳 庚辰 辛巳 男", "male"),
+        ("庚午辛巳庚辰辛巳男", "male"),
+        ("女庚午辛巳庚辰辛巳", "female"),
+        ("坤造庚午,辛巳,庚辰,辛巳", "female"),
+        ("庚午年辛巳月庚辰日辛巳时 男", "male"),
+        ("庚午、辛巳、庚辰、辛巳", ""),
+    ]
+    for raw, exp_gender in variants:
+        prof = parse_profile(raw, today=today)
+        assert prof.source == "bazi"
+        assert prof.pillars == ("庚午", "辛巳", "庚辰", "辛巳")
+        assert prof.day_pillar == "庚辰"
+        assert prof.birth_date == "1990-05-15"
+        assert prof.birth_time == "10:00"
+        assert prof.unknown_hour is False
+        assert prof.gender == exp_gender
+
+    # Round-trip normalization preserves profile semantics
+    saved = parse_profile("庚午 辛巳 庚辰 辛巳 女", today=today)
+    assert parse_profile(saved.value, today=today) == saved
+
+    # Early/late Zi hours distinguish correctly
+    early_zi = parse_profile("庚午 辛巳 庚辰 丙子", today=today)
+    late_zi = parse_profile("庚午 辛巳 庚辰 戊子", today=today)
+    assert early_zi.birth_date == "1990-05-15" and early_zi.birth_time == "00:00"
+    assert late_zi.birth_date == "1990-05-15" and late_zi.birth_time == "23:00"
+
+    # 3-pillar Ganzhi input marks unknown_hour=True
+    p3 = parse_profile("庚午 辛巳 庚辰 女", today=today)
+    assert p3.source == "bazi"
+    assert p3.pillars == ("庚午", "辛巳", "庚辰")
+    assert p3.day_pillar == "庚辰"
+    assert p3.birth_date == "1990-05-15"
+    assert p3.birth_time == ""
+    assert p3.unknown_hour is True
+    assert p3.gender == "female"
 
 
 def test_birthday_no_time_and_future_rejection():
@@ -200,8 +250,8 @@ def test_ten_gods_known_table_and_all_pairs():
 def test_day_flow_hour_independent_and_personal_evidence():
     am = snapshot(datetime(2026, 9, 24, 8, tzinfo=BEIJING))
     pm = snapshot(datetime(2026, 9, 24, 14, tzinfo=BEIJING))
-    report = build_report(am, parse_profile("辛巳"))
-    other = build_report(pm, parse_profile("辛巳"))
+    report = build_report(am, Profile("pillar", "辛巳", "辛巳"))
+    other = build_report(pm, Profile("pillar", "辛巳", "辛巳"))
     assert report["day_flow"] == other["day_flow"]
     assert report["personal"]["hour_god"] != other["personal"]["hour_god"]
     assert "percent" not in report["day_flow"]
