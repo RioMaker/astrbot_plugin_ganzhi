@@ -9,7 +9,7 @@ from pathlib import Path
 from lunar_python import Solar
 from lunar_python.util import LunarUtil
 
-from .calendar_core import BEIJING, Profile
+from .calendar_core import BEIJING, Profile, resolve_true_solar
 from .engine import ten_god as plugin_ten_god
 from .wuxing import element_relation, flow
 
@@ -555,6 +555,10 @@ def calculate_bazi(
     ignore_liunian: bool = False,
     extra_month_gz: str | None = None,
     extra_day_gz: str | None = None,
+    location: str = "",
+    longitude: float | None = None,
+    timezone_offset: float = 8.0,
+    true_solar: bool = False,
 ) -> dict:
     if boundary not in {"midnight", "zi"}:
         raise ValueError("换日规则只能是 midnight 或 zi。")
@@ -564,20 +568,43 @@ def calculate_bazi(
         raise ValueError(f"查询年份 {target_year} 须在出生年份 {year} 与 2100 之间。")
 
     eff_gender = gender or "male"
-    solar = Solar.fromYmdHms(
-        year, month, day, 12 if unknown_hour else hour, 0 if unknown_hour else minute, 0
+    apply_correction = bool(true_solar and not unknown_hour)
+    eff_lon = 120.0 if longitude is None else float(longitude)
+    ts = resolve_true_solar(
+        year,
+        month,
+        day,
+        12 if unknown_hour else hour,
+        0 if unknown_hour else minute,
+        longitude=eff_lon,
+        timezone_offset=timezone_offset,
+        apply_correction=apply_correction,
     )
-    lunar = solar.getLunar()
+    bj_dt = ts["bj_dt"]
+    solar_dt = ts["solar_dt"]
+
+    # Year/Month pillars and Dayun start strictly follow astronomical UT+8 solar-term instants.
+    term_solar = Solar.fromYmdHms(
+        bj_dt.year, bj_dt.month, bj_dt.day, bj_dt.hour, bj_dt.minute, bj_dt.second
+    )
+    term_ec = term_solar.getLunar().getEightChar()
+    term_ec.setSect(2 if boundary == "midnight" else 1)
+
+    # Day/Hour pillars and lunar calendar display follow local true-solar datetime.
+    local_solar = Solar.fromYmdHms(
+        solar_dt.year, solar_dt.month, solar_dt.day, solar_dt.hour, solar_dt.minute, solar_dt.second
+    )
+    lunar = local_solar.getLunar()
     ec = lunar.getEightChar()
     ec.setSect(2 if boundary == "midnight" else 1)
 
-    year_gz = ec.getYear()
-    month_gz = ec.getMonth()
+    year_gz = term_ec.getYear()
+    month_gz = term_ec.getMonth()
     day_gz = ec.getDay()
     hour_gz = None if unknown_hour else ec.getTime()
 
     gender_num = 1 if eff_gender == "male" else 0
-    yun = ec.getYun(gender_num)
+    yun = term_ec.getYun(gender_num)
     start_age_info = {
         "years": yun.getStartYear(),
         "months": yun.getStartMonth(),
@@ -737,6 +764,13 @@ def calculate_bazi(
     return {
         "gender": eff_gender,
         "unknownHour": unknown_hour,
+        "solarTimeInfo": {
+            "applied": apply_correction,
+            "location": location,
+            "longitude": round(eff_lon, 2),
+            "timezone": timezone_offset,
+            "correctionMinutes": ts["correction_minutes"],
+        },
         "lunarText": f"{lunar.getMonthInChinese()}月{lunar.getDayInChinese()}",
         "startAgeInfo": start_age_info,
         "pillars": {"year": year_p, "month": month_p, "day": day_p, "hour": hour_p},
@@ -1268,6 +1302,10 @@ def _require_birth_params(profile: Profile) -> dict:
         "minute": mm,
         "gender": profile.gender or "male",
         "unknown_hour": unknown_hour,
+        "location": profile.location,
+        "longitude": profile.longitude,
+        "timezone_offset": profile.timezone,
+        "true_solar": profile.true_solar,
     }
 
 
@@ -1552,6 +1590,14 @@ def format_bazi_text(mode: str, bundle: dict) -> str:
         pillars_parts.append("时柱未知")
     pillars_str = " ".join(pillars_parts)
     gender_cn = "乾造" if chart["gender"] == "male" else "坤造"
+    st_info = chart.get("solarTimeInfo") or {}
+    solar_line = ""
+    if st_info.get("applied"):
+        lon_val = st_info.get("longitude", 120.0)
+        lon_str = f"{abs(lon_val):.2f}°{'E' if lon_val >= 0 else 'W'}"
+        loc_label = f"{st_info['location']} " if st_info.get("location") else ""
+        delta = st_info.get("correctionMinutes", 0.0)
+        solar_line = f"真太阳时校正：{loc_label}{lon_str}（{delta:+.1f}分）"
 
     if mode == "paipan":
         dy_list = bundle.get("dayun_display_list", [])
@@ -1563,16 +1609,21 @@ def format_bazi_text(mode: str, bundle: dict) -> str:
         )
         cur_dy = bundle.get("active_dayun")
         cur_dy_name = "童限" if not cur_dy or cur_dy.get("isChildLimit") else cur_dy["ganZhi"]
-        return "\n".join(
+        lines = [
+            f"子平八字 · 专业排盘（{gender_cn} · 农历{chart['lunarText']}）",
+            f"四柱：{pillars_str}",
+        ]
+        if solar_line:
+            lines.append(solar_line)
+        lines.extend(
             [
-                f"子平八字 · 专业排盘（{gender_cn} · 农历{chart['lunarText']}）",
-                f"四柱：{pillars_str}",
                 f"日主：{chart['dayMaster']}{chart['dayMasterWuxing']} · {chart['pattern']['name']}",
                 f"五行流通：{chart['natalFlow']['display_summary']}",
                 f"大运序列：{dy_str}",
                 f"当前大运（{cur_dy_name}）流年：{ln_str}",
             ]
         )
+        return "\n".join(lines)
 
     if mode == "dayun":
         ov = bundle["overall_res"]
@@ -1617,16 +1668,21 @@ def format_bazi_text(mode: str, bundle: dict) -> str:
             else f"调候：{th['season']}"
         )
         rules_str = "、".join(r["shortName"] for r in bundle.get("natal_rules", [])) or "无"
-        return "\n".join(
+        lines = [
+            f"子平八字 · 原局五行流通（{gender_cn} · 农历{chart['lunarText']}）",
+            f"四柱：{pillars_str}",
+        ]
+        if solar_line:
+            lines.append(solar_line)
+        lines.extend(
             [
-                f"子平八字 · 原局五行流通（{gender_cn} · 农历{chart['lunarText']}）",
-                f"四柱：{pillars_str}",
                 f"日主：{chart['dayMaster']}{chart['dayMasterWuxing']} · {chart['pattern']['name']} · 身{chart['dayMasterStrength']['level']}（同党{chart['dayMasterStrength']['score']}%）",
                 f"五行流通：{chart['natalFlow']['display_summary']}",
                 f"喜用：{'/'.join(ys['xiWuxing'])} · 忌神：{'/'.join(ys['jiWuxing'])} · {th_str}",
                 f"格局与技法：{chart['pattern']['name']}、{rules_str}",
             ]
         )
+        return "\n".join(lines)
 
     if mode in ("overall", "score"):
         ov = bundle["overall_res"]
@@ -1636,6 +1692,8 @@ def format_bazi_text(mode: str, bundle: dict) -> str:
             f"子平八字 · 原局综合评分（{gender_cn} · 农历{chart['lunarText']}）",
             f"四柱：{pillars_str} · {chart['pattern']['name']} · 身{chart['dayMasterStrength']['level']}",
         ]
+        if solar_line:
+            lines.append(solar_line)
         if chart.get("unknownHour"):
             lines.append("提醒：未提供出生时辰（三柱模式），部分时柱技法已跳过，评分准度有所下降。")
         lines.extend(

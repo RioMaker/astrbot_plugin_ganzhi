@@ -28,10 +28,10 @@ from .scheduler import DailyScheduler
 
 HELP_TEXT = """ganzhi · 子平八字排盘与干支纪时
 /八字：返回大字极简版使用指南图片。
-/八字 绑定 199012031030 男：绑定完整阳历生辰（也支持 19900515 10:30 男），自动生成原局五行流通图。
+/八字 绑定 199012031030 男 成都：绑定阳历生辰（附城市或经度自动校正真太阳时），生成原局流通图。
 /八字 绑定 庚午 辛巳 庚辰 辛巳 女：也可直接绑定四柱干支（或三柱干支，支持连写/分隔符/柱名）。
 /八字 绑定 20010319：仅绑阳历日期（三柱模式）并生成原局五行流通图。
-/八字 200108231230 或 /八字 庚午 辛巳 庚辰 辛巳 女：临时专业排盘（干支流通、大运与十年流年，不含评分）。
+/八字 200108231130 成都 或 /八字 庚午 辛巳 庚辰 辛巳 女：临时专业排盘（含大运流年，不含评分）。
 /八字 评分 [临时生辰或四柱]：查看原局综合指数与六维雷达评分图（无时辰按三柱推演并提示准度）。
 /八字 大运 [临时生辰或四柱]：查看当前所在大运综合评分与本步十年流年。
 /八字 今年 / /八字 2026 [临时生辰或四柱]：查看今年或指定年份流年与关联大运对比评分。
@@ -46,6 +46,7 @@ HELP_TEXT = """ganzhi · 子平八字排盘与干支纪时
 群主、群管理员、AstrBot 管理员可开关；包含五行流通与十天干日主简览。
 
 别名 /干支、/干支纪年法、/干支纪时法 与 /八字 完全等效；/干支日报 等与 /八字日报 等效。
+默认用户输入即为太阳时直排；附带出生地城市或经度（如 成都 / 经度=104.07）时自动按真太阳时校正。
 生日默认且只接受阳历，不接受农历；已关闭单独录入/查询日柱或日主功能；临时分析不覆盖绑定。
 默认北京时间、立春换年、节气换月、零点换日；当前配置：{boundary}。
 缺出生时刻时不虚构时柱，按三柱模式排盘；群内图片与工具结果均隐藏完整阳历生日。"""
@@ -89,6 +90,19 @@ def _compact_rules(rules: list[dict]) -> list[dict]:
     ]
 
 
+def _format_solar_note(profile) -> str:
+    if profile.source == "bazi" or profile.unknown_hour:
+        return ""
+    if profile.true_solar:
+        if profile.location:
+            return f"真太阳时·{profile.location}"
+        if profile.longitude is not None:
+            hem = "E" if profile.longitude >= 0 else "W"
+            return f"真太阳时·{abs(profile.longitude):.2f}°{hem}"
+        return "真太阳时·120°E"
+    return "默认按太阳时直排"
+
+
 def _bazi_agent_payload(mode: str, bundle: dict) -> str:
     """Return desensitized structured Bazi facts for LLM interpretation."""
     chart = bundle["natal_chart"]
@@ -96,6 +110,7 @@ def _bazi_agent_payload(mode: str, bundle: dict) -> str:
         "mode": mode,
         "birth_display": bundle["birth_display"],
         "unknownHour": chart.get("unknownHour", False),
+        "solarTimeInfo": chart.get("solarTimeInfo", {}),
         "pillars": _compact_pillars(chart["pillars"]),
         "dayMaster": chart["dayMaster"],
         "dayMasterWuxing": chart["dayMasterWuxing"],
@@ -293,7 +308,7 @@ def capture(event):
     )
 
 
-@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.5.2")
+@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.5.3")
 class GanzhiPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -354,7 +369,7 @@ class GanzhiPlugin(Star):
                 "或使用 /八字 解绑。"
             )
         try:
-            return parse_profile(stored["value"])
+            return parse_profile(stored["value"], boundary=self.boundary)
         except (ValueError, KeyError, TypeError):
             raise ValueError(
                 "旧版或已保存的资料无法读取，请使用 /八字 绑定 重新录入阳历生辰或四柱干支，"
@@ -362,7 +377,7 @@ class GanzhiPlugin(Star):
             ) from None
 
     async def _bind_profile(self, scope, content):
-        profile = parse_profile(content)
+        profile = parse_profile(content, boundary=self.boundary)
         if not scope.user_id:
             raise ValueError("无法识别当前用户。")
         async with self.profile_lock:
@@ -375,6 +390,8 @@ class GanzhiPlugin(Star):
             if profile.gender == "female"
             else "未指定，默认男"
         )
+        solar_note = _format_solar_note(profile)
+        solar_suffix = f" · {solar_note}" if solar_note else ""
         if profile.source == "bazi":
             pillars_text = " ".join(profile.pillars)
             scope_note = "三柱模式（缺时柱）" if profile.unknown_hour else "四柱完整"
@@ -385,7 +402,7 @@ class GanzhiPlugin(Star):
             )
         else:
             confirm = (
-                f"已绑定你的阳历生日（{hour_note} · {gender_note}），日柱为 {profile.day_pillar}。"
+                f"已绑定你的阳历生日（{hour_note} · {gender_note}{solar_suffix}），日柱为 {profile.day_pillar}。"
                 "以后可用 /八字 评分、/八字 大运、/八字 今年 或 /八字 今日 查看分析。"
             )
         return profile, confirm
@@ -402,7 +419,7 @@ class GanzhiPlugin(Star):
     async def _resolve_bazi_profile(self, scope, content=""):
         supplied = str(content or "").strip()
         if supplied:
-            return parse_profile(supplied)
+            return parse_profile(supplied, boundary=self.boundary)
         profile = await self._profile(scope)
         if profile is None:
             raise ValueError(
@@ -531,7 +548,9 @@ class GanzhiPlugin(Star):
                         detail = f"阳历生日换算 · 缺出生时刻（三柱模式）/性别（{gender_text}）"
                         yield event.plain_result(f"已绑定日柱/日主：{p.day_pillar}（{detail}）。")
                     else:
-                        detail = f"阳历生辰换算 · 已含出生时刻/性别（{gender_text}）"
+                        solar_note = _format_solar_note(p)
+                        solar_suffix = f" · {solar_note}" if solar_note else ""
+                        detail = f"阳历生辰换算 · 已含出生时刻/性别（{gender_text}）{solar_suffix}"
                         yield event.plain_result(f"已绑定日柱/日主：{p.day_pillar}（{detail}）。")
             else:
                 parts = text.split(maxsplit=1)
@@ -590,7 +609,7 @@ class GanzhiPlugin(Star):
                     )
                     yield event.chain_result(await self._bazi_components("today", bundle))
                 else:
-                    parsed = parse_profile(text)
+                    parsed = parse_profile(text, boundary=self.boundary)
                     bundle = await asyncio.to_thread(
                         build_paipan_report, parsed, instant, self.boundary
                     )
@@ -622,10 +641,10 @@ class GanzhiPlugin(Star):
         mode: str = "now",
         year: str = "",
     ) -> str:
-        """查询当前公共四柱、原局五行流通、专业排盘、原局评分、当前大运、指定流年对比或今日运势，返回脱敏计算事实供解读。生日默认且只接受阳历，也支持直接输入四柱干支。已关闭单日主日运查询。
+        """查询当前公共四柱、原局五行流通、专业排盘、原局评分、当前大运、指定流年对比或今日运势，返回脱敏计算事实供解读。默认输入即为太阳时直排，附带城市或经度时按真太阳时校正。生日默认且只接受阳历，也支持直接输入四柱干支。已关闭单日主日运查询。
 
         Args:
-            profile(string): 可留空，或阳历生辰如 19900515 10:30 男、阳历生日如 20010319、四柱干支如 庚午 辛巳 庚辰 辛巳 女。用户说农历时先让其换成阳历，不得当作阳历。
+            profile(string): 可留空，或阳历生辰如 19900515 10:30 男 成都、阳历生日如 20010319、四柱干支如 庚午 辛巳 庚辰 辛巳 女。用户说农历时先让其换成阳历，不得当作阳历。
             send_image(boolean): 是否同时向当前会话发送对应图片，默认 true。
             mode(string): 查询模式，可选 now（当前公共四柱，默认，不带 profile）、natal（原局五行流通）、paipan（专业排盘大运流年）、score（原局综合评分）、dayun（当前大运评分）、year（指定年份与大运对比）、today（今日运势评分）。
             year(string): 当 mode 为 year 时指定 4 位公历年份如 2026（也支持 今年）；留空默认当年。
@@ -700,7 +719,7 @@ class GanzhiPlugin(Star):
 
         Args:
             action(string): view 查看自己的绑定摘要，bind 绑定或覆盖自己的资料，unbind 删除自己的资料。
-            profile(string): bind 时必填；支持阳历生辰如 19900515 10:30 男、阳历生日如 20010319 或四柱干支如 庚午 辛巳 庚辰 辛巳 女。默认阳历，不接受农历或单日柱。
+            profile(string): bind 时必填；支持阳历生辰如 19900515 10:30 男 成都、阳历生日如 20010319 或四柱干支如 庚午 辛巳 庚辰 辛巳 女。默认阳历，不接受农历或单日柱；填城市或经度时自动按真太阳时校正。
         """
         scope = capture(event)
         try:

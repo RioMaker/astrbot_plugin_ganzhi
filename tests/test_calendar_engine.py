@@ -8,6 +8,8 @@ from astrbot_plugin_ganzhi.calendar_core import (
     CYCLE,
     STEMS,
     Profile,
+    equation_of_time,
+    lookup_location,
     parse_profile,
     snapshot,
 )
@@ -220,6 +222,57 @@ def test_compact_datetime_and_attached_gender_profiles():
     ):
         with pytest.raises(ValueError):
             parse_profile(bad, today=date(2026, 12, 18))
+
+
+def test_equation_of_time_and_location_lookup():
+    # Known Equation of Time values (approximate minutes):
+    # mid-Feb ~ -14.2m, mid-May ~ +3.7m, late-Jul ~ -6.4m, early-Nov ~ +16.4m
+    assert -15.0 < equation_of_time(datetime(2026, 2, 11, 12, 0)) < -13.5
+    assert 3.0 < equation_of_time(datetime(2026, 5, 15, 12, 0)) < 4.5
+    assert -7.0 < equation_of_time(datetime(2026, 7, 26, 12, 0)) < -5.5
+    assert 15.5 < equation_of_time(datetime(2026, 11, 3, 12, 0)) < 17.0
+
+    assert lookup_location("成都") == ("成都", 104.07, 8.0)
+    assert lookup_location("成都市") == ("成都", 104.07, 8.0)
+    assert lookup_location("四川成都") == ("成都", 104.07, 8.0)
+    assert lookup_location("四川省成都市") == ("成都", 104.07, 8.0)
+    assert lookup_location("新疆") == ("新疆", 87.62, 8.0)
+    assert lookup_location("东京") == ("东京", 139.69, 9.0)
+
+
+def test_true_solar_default_off_and_city_auto_on():
+    today = date(2026, 12, 19)
+    # Without city/longitude: defaults to input as true solar time (no offset)
+    plain = parse_profile("20010823 11:30 男", today=today)
+    assert plain.true_solar is False
+    assert plain.location == "" and plain.longitude is None
+
+    # With city: auto-enables true solar time and shifts 11:30 -> ~10:24 (crosses 午->巳)
+    cd = parse_profile("20010823 11:30 男 成都", today=today)
+    assert cd.true_solar is True
+    assert cd.location == "成都"
+    assert cd.longitude == 104.07
+    assert parse_profile(cd.value, today=today) == cd
+
+    # Explicit longitude and toggle overrides
+    lon_p = parse_profile("20010823 11:30 男 经度=104.07", today=today)
+    assert lon_p.true_solar is True and lon_p.longitude == 104.07
+    assert parse_profile(lon_p.value, today=today) == lon_p
+
+    off_p = parse_profile("20010823 11:30 男 成都 真太阳时=关", today=today)
+    assert off_p.true_solar is False
+    assert parse_profile(off_p.value, today=today) == off_p
+
+    on_p = parse_profile("20010823 11:30 男 真太阳时=开", today=today)
+    assert on_p.true_solar is True
+    assert parse_profile(on_p.value, today=today) == on_p
+
+    # Cross-day example: Urumqi 01:00 -> previous day ~22:48 (日柱 shifts back one day)
+    bj_01 = parse_profile("20010823 01:00 男", today=today)
+    ur_01 = parse_profile("20010823 01:00 男 乌鲁木齐", today=today)
+    assert bj_01.day_pillar != ur_01.day_pillar
+    prev_day = parse_profile("20010822 22:00 男", today=today)
+    assert ur_01.day_pillar == prev_day.day_pillar
 
 
 def test_ten_gods_known_table_and_all_pairs():

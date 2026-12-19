@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import math
 import re
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 from lunar_python import Solar
 
@@ -12,6 +15,12 @@ BEIJING = timezone(timedelta(hours=8), "北京时间")
 STEMS = "甲乙丙丁戊己庚辛壬癸"
 BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
 CYCLE = tuple(STEMS[i % 10] + BRANCHES[i % 12] for i in range(60))
+
+_DATA_DIR = Path(__file__).resolve().parent / "data"
+_CITIES_DATA = json.loads((_DATA_DIR / "cities.json").read_text(encoding="utf-8"))
+_CITIES: dict[str, dict] = _CITIES_DATA["cities"]
+_PROVINCES: dict[str, str] = _CITIES_DATA["provinces"]
+_PROVINCES_SORTED = tuple(sorted(_PROVINCES.keys(), key=len, reverse=True))
 
 
 def now_beijing() -> datetime:
@@ -28,6 +37,10 @@ class Profile:
     gender: str = ""
     unknown_hour: bool = True
     pillars: tuple[str, ...] = ()
+    location: str = ""
+    longitude: float | None = None
+    timezone: float = 8.0
+    true_solar: bool = False
 
     @property
     def stem(self) -> str:
@@ -91,9 +104,134 @@ _SINGLE_PILLAR_CLOSED_MSG = (
     "请输入完整阳历生辰（如 199012031030 男 或 20010319）或四柱干支（如 庚午 辛巳 庚辰 辛巳 男）。"
 )
 _INVALID_PROFILE_MSG = (
-    "请输入阳历生辰 YYYYMMDD [HH:MM] [男/女]（如 199012031030 男 或 20010319），"
+    "请输入阳历生辰 YYYYMMDD [HH:MM] [男/女] [城市/经度]（如 199012031030 男 成都），"
     "或四柱干支（如 庚午 辛巳 庚辰 辛巳 男）。生日不支持农历输入。"
 )
+
+
+def equation_of_time(utc: datetime) -> float:
+    """Equation of time in minutes using Jean Meeus solar elements."""
+    naive_utc = utc.astimezone(timezone.utc).replace(tzinfo=None) if utc.tzinfo is not None else utc
+    jd = (naive_utc - datetime(2000, 1, 1, 12)).total_seconds() / 86400 + 2451545
+    t = (jd - 2451545) / 36525
+    l0 = math.radians((280.46646 + t * (36000.76983 + t * 0.0003032)) % 360)
+    anomaly = math.radians(357.52911 + t * (35999.05029 - 0.0001537 * t))
+    eccentricity = 0.016708634 - t * (0.000042037 + 0.0000001267 * t)
+    seconds = 21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))
+    obliquity = 23 + (26 + seconds / 60) / 60
+    obliquity += 0.00256 * math.cos(math.radians(125.04 - 1934.136 * t))
+    y = math.tan(math.radians(obliquity) / 2) ** 2
+    e = eccentricity
+    angle = (
+        y * math.sin(2 * l0)
+        - 2 * e * math.sin(anomaly)
+        + 4 * e * y * math.sin(anomaly) * math.cos(2 * l0)
+        - 0.5 * y * y * math.sin(4 * l0)
+        - 1.25 * e * e * math.sin(2 * anomaly)
+    )
+    return 4 * math.degrees(angle)
+
+
+def resolve_true_solar(
+    year: int,
+    month: int,
+    day: int,
+    hour: int,
+    minute: int,
+    *,
+    longitude: float = 120.0,
+    timezone_offset: float = 8.0,
+    apply_correction: bool = False,
+) -> dict:
+    """Compute UT+8 term instant and optional local true-solar datetime."""
+    civil = datetime(year, month, day, hour, minute, 0)
+    utc = civil - timedelta(hours=timezone_offset)
+    bj_dt = utc + timedelta(hours=8)
+    if apply_correction:
+        correction_minutes = 4.0 * (longitude - 15.0 * timezone_offset) + equation_of_time(utc)
+        solar_dt = civil + timedelta(seconds=round(correction_minutes * 60))
+    else:
+        correction_minutes = 0.0
+        solar_dt = civil
+    if not 1900 <= solar_dt.year <= 2100 or not 1900 <= bj_dt.year <= 2100:
+        raise ValueError("校正后的日期超出 1900–2100 支持范围。")
+    return {
+        "civil": civil,
+        "bj_dt": bj_dt,
+        "solar_dt": solar_dt,
+        "correction_minutes": round(correction_minutes, 1),
+        "applied": apply_correction,
+    }
+
+
+def _strip_admin_suffix(name: str) -> str:
+    for suffix in ("特别行政区", "自治区", "省", "市"):
+        if name.endswith(suffix) and len(name) > len(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def lookup_location(token: str) -> tuple[str, float, float] | None:
+    """Look up an offline city/province name, returning (display_name, lon, tz)."""
+    clean = token.strip()
+    if len(clean) < 2:
+        return None
+    if clean in _CITIES:
+        info = _CITIES[clean]
+        return clean, float(info["lon"]), float(info["tz"])
+    stripped = _strip_admin_suffix(clean)
+    if stripped in _CITIES:
+        info = _CITIES[stripped]
+        return stripped, float(info["lon"]), float(info["tz"])
+    for prov in _PROVINCES_SORTED:
+        for prefix in (prov + "自治区", prov + "省", prov + "市", prov):
+            if clean.startswith(prefix) and len(clean) > len(prefix):
+                rest = _strip_admin_suffix(clean[len(prefix) :])
+                if rest in _CITIES:
+                    info = _CITIES[rest]
+                    return rest, float(info["lon"]), float(info["tz"])
+    if stripped in _PROVINCES:
+        capital = _PROVINCES[stripped]
+        info = _CITIES[capital]
+        return stripped, float(info["lon"]), float(info["tz"])
+    return None
+
+
+def _parse_solar_option(tok: str) -> tuple[str, object] | None:
+    """Parse explicit longitude, timezone, or true-solar toggle tokens."""
+    if tok in {"真太阳时=开", "真太阳时=on", "真太阳时=true", "真太阳时"}:
+        return ("true_solar", True)
+    if tok in {"真太阳时=关", "真太阳时=off", "真太阳时=false", "平太阳时", "钟表时间"}:
+        return ("true_solar", False)
+
+    m = re.fullmatch(r"经度[=:：]([-+]?\d+(?:\.\d+)?)", tok)
+    if m:
+        lon = float(m.group(1))
+        if not math.isfinite(lon) or not -180.0 <= lon <= 180.0:
+            raise ValueError("经度须在 -180 至 180 之间，东经为正。")
+        return ("lon", lon)
+    m = re.fullmatch(r"(东经|西经)(\d+(?:\.\d+)?)°?", tok)
+    if m:
+        val = float(m.group(2))
+        lon = val if m.group(1) == "东经" else -val
+        if not math.isfinite(lon) or not -180.0 <= lon <= 180.0:
+            raise ValueError("经度须在 -180 至 180 之间，东经为正。")
+        return ("lon", lon)
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)°?([EeWw])", tok)
+    if m:
+        val = float(m.group(1))
+        lon = val if m.group(2).upper() == "E" else -val
+        if not math.isfinite(lon) or not -180.0 <= lon <= 180.0:
+            raise ValueError("经度须在 -180 至 180 之间，东经为正。")
+        return ("lon", lon)
+
+    m = re.fullmatch(r"(?:时区[=:：]|UTC|utc)([-+]?\d+(?:\.\d+)?)", tok)
+    if m:
+        tz_val = float(m.group(1))
+        if not math.isfinite(tz_val) or not -12.0 <= tz_val <= 14.0:
+            raise ValueError("时区须在 -12 至 +14 之间。")
+        return ("tz", tz_val)
+    return None
 
 
 def _parse_time_token(token: str) -> tuple[int, int] | None:
@@ -341,7 +479,7 @@ def _resolve_bazi_to_solar(pillars: tuple[str, ...], today_date: date) -> tuple[
     return chosen.isoformat(), "", True
 
 
-def parse_profile(value: str, today=None) -> Profile:
+def parse_profile(value: str, today=None, *, boundary: str = "midnight") -> Profile:
     text = value.strip()
     if not text:
         raise ValueError(_INVALID_PROFILE_MSG)
@@ -353,7 +491,47 @@ def parse_profile(value: str, today=None) -> Profile:
     today_date = today or now_beijing().date()
     tokens = _split_attached_gender(text.split())
 
-    pillar_parsed = _extract_pillar_tokens(tokens)
+    # Pre-extract explicit solar options and offline city/province names
+    # so city names containing stem/branch characters (e.g. 辛集/酉阳) are never misread as pillars.
+    location_name = ""
+    city_lon: float | None = None
+    city_tz: float | None = None
+    explicit_lon: float | None = None
+    explicit_tz: float | None = None
+    true_solar_opt: bool | None = None
+    remaining_tokens: list[str] = []
+
+    for tok in tokens:
+        opt = _parse_solar_option(tok)
+        if opt is not None:
+            kind, val = opt
+            if kind == "lon":
+                if explicit_lon is not None:
+                    raise ValueError("请只指定一次经度。")
+                explicit_lon = float(val)
+            elif kind == "tz":
+                if explicit_tz is not None:
+                    raise ValueError("请只指定一次时区。")
+                explicit_tz = float(val)
+            elif kind == "true_solar":
+                if true_solar_opt is not None:
+                    raise ValueError("请只指定一次真太阳时开关。")
+                true_solar_opt = bool(val)
+            continue
+        if (
+            not _is_datetime_or_time_token(tok)
+            and tok.lower() not in _MALE_TOKENS
+            and tok.lower() not in _FEMALE_TOKENS
+        ):
+            loc = lookup_location(tok)
+            if loc is not None:
+                if location_name:
+                    raise ValueError("请只指定一个出生地城市。")
+                location_name, city_lon, city_tz = loc
+                continue
+        remaining_tokens.append(tok)
+
+    pillar_parsed = _extract_pillar_tokens(remaining_tokens)
     if pillar_parsed is not None:
         pillar_list, gender = pillar_parsed
         pillars_tuple = tuple(pillar_list)
@@ -374,7 +552,7 @@ def parse_profile(value: str, today=None) -> Profile:
     time_hm: tuple[int, int] | None = None
     gender = ""
 
-    for tok in tokens:
+    for tok in remaining_tokens:
         dt_pair = _parse_compact_datetime_token(tok)
         if dt_pair is not None:
             if birth is not None:
@@ -415,13 +593,54 @@ def parse_profile(value: str, today=None) -> Profile:
     unknown_hour = time_hm is None
     birth_time = f"{time_hm[0]:02d}:{time_hm[1]:02d}" if time_hm is not None else ""
     hh, mm = time_hm if time_hm is not None else (12, 0)
-    pillar = snapshot(datetime(birth.year, birth.month, birth.day, hh, mm, tzinfo=BEIJING)).day
+
+    has_place_or_lon = bool(location_name or explicit_lon is not None)
+    effective_lon = explicit_lon if explicit_lon is not None else city_lon
+    effective_tz = (
+        explicit_tz if explicit_tz is not None else (city_tz if city_tz is not None else 8.0)
+    )
+    if true_solar_opt is not None:
+        use_true_solar = true_solar_opt
+    else:
+        use_true_solar = has_place_or_lon
+
+    if not unknown_hour and use_true_solar:
+        ts = resolve_true_solar(
+            birth.year,
+            birth.month,
+            birth.day,
+            hh,
+            mm,
+            longitude=120.0 if effective_lon is None else effective_lon,
+            timezone_offset=effective_tz,
+            apply_correction=True,
+        )
+        sdt = ts["solar_dt"]
+        pillar = snapshot(
+            datetime(sdt.year, sdt.month, sdt.day, sdt.hour, sdt.minute, tzinfo=BEIJING),
+            boundary=boundary,
+        ).day
+    else:
+        pillar = snapshot(
+            datetime(birth.year, birth.month, birth.day, hh, mm, tzinfo=BEIJING),
+            boundary=boundary,
+        ).day
 
     norm_parts = [birth.isoformat()]
     if birth_time:
         norm_parts.append(birth_time)
     if gender:
         norm_parts.append(gender)
+    if location_name:
+        norm_parts.append(location_name)
+    if explicit_lon is not None:
+        norm_parts.append(f"经度={explicit_lon:g}")
+    if explicit_tz is not None:
+        norm_parts.append(f"时区={explicit_tz:g}")
+    if true_solar_opt is True and not has_place_or_lon:
+        norm_parts.append("真太阳时=开")
+    elif true_solar_opt is False and has_place_or_lon:
+        norm_parts.append("真太阳时=关")
     norm_value = " ".join(norm_parts)
 
     return Profile(
@@ -432,4 +651,8 @@ def parse_profile(value: str, today=None) -> Profile:
         birth_time=birth_time,
         gender=gender,
         unknown_hour=unknown_hour,
+        location=location_name,
+        longitude=effective_lon,
+        timezone=effective_tz,
+        true_solar=use_true_solar,
     )

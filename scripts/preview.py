@@ -55,6 +55,7 @@ bazi_renderer = BaziRenderer()
 demo_4pillar = parse_profile("19900515 10:30 男")
 demo_3pillar = parse_profile("19900515 男")
 demo_paipan = parse_profile("200108231230 男")
+demo_paipan_chengdu = parse_profile("20010823 11:30 男 成都")
 demo_bazi_pillars = parse_profile("庚午 辛巳 庚辰 辛巳 女")
 demo_nohour_score = parse_profile("20031201")
 today_instant = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)
@@ -69,6 +70,11 @@ bazi_specs = [
         "bazi_paipan.png",
         "/八字 200108231230（专业排盘：干支流通 + 大运 + 当前大运流年）",
         bazi_renderer.render_paipan_card(build_paipan_report(demo_paipan, today_instant)),
+    ),
+    (
+        "bazi_paipan_chengdu.png",
+        "/八字 20010823 11:30 男 成都（真太阳时校正排盘）",
+        bazi_renderer.render_paipan_card(build_paipan_report(demo_paipan_chengdu, today_instant)),
     ),
     (
         "bazi_paipan_pillars.png",

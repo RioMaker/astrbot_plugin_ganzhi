@@ -165,6 +165,41 @@ def test_four_pillar_input_matches_solar_birth_reports():
     assert "未提供出生时辰" in txt_3 and "准度有所下降" in txt_3
 
 
+def test_true_solar_cross_hour_cross_day_and_term_isolation():
+    today = date(2026, 12, 19)
+    # 1. Cross hour: Chengdu 2001-08-23 11:30 -> ~10:24 (午时 -> 巳时)
+    p_plain = parse_profile("20010823 11:30 男", today=today)
+    p_cd = parse_profile("20010823 11:30 男 成都", today=today)
+    r_plain = build_natal_report(p_plain)["natal_chart"]
+    r_cd = build_natal_report(p_cd)["natal_chart"]
+    assert r_plain["solarTimeInfo"]["applied"] is False
+    assert r_cd["solarTimeInfo"]["applied"] is True
+    assert r_cd["solarTimeInfo"]["location"] == "成都"
+    assert r_plain["pillars"]["hour"]["branch"] == "午"
+    assert r_cd["pillars"]["hour"]["branch"] == "巳"
+
+    # 2. Cross day: Urumqi 2001-08-23 01:00 -> 2001-08-22 ~22:48 (日柱退一天，时柱为亥)
+    p_ur = parse_profile("20010823 01:00 男 乌鲁木齐", today=today)
+    r_ur = build_natal_report(p_ur)["natal_chart"]
+    prev_ref = build_natal_report(parse_profile("20010822 22:00 男", today=today))["natal_chart"]
+    assert r_ur["pillars"]["day"]["ganZhi"] == prev_ref["pillars"]["day"]["ganZhi"]
+    assert r_ur["pillars"]["hour"]["branch"] == "亥"
+
+    # 3. Astronomical solar term isolation:
+    # 1990 LiChun was 1990-02-04 10:14 Beijing time. At 10:25 Beijing time in Urumqi,
+    # local true solar time is ~08:01 (< 10:14), yet year/month MUST stay 庚午 戊寅.
+    p_lc = parse_profile("19900204 10:25 男 乌鲁木齐", today=today)
+    r_lc = build_natal_report(p_lc)["natal_chart"]
+    assert r_lc["pillars"]["year"]["ganZhi"] == "庚午"
+    assert r_lc["pillars"]["month"]["ganZhi"] == "戊寅"
+    assert r_lc["pillars"]["hour"]["branch"] == "辰"
+
+    # 4. Text fallback includes desensitized correction note and never leaks birth date
+    txt = format_bazi_text("paipan", build_paipan_report(p_cd))
+    assert "真太阳时校正" in txt and "成都" in txt
+    assert "2001-08-23" not in txt and "20010823" not in txt
+
+
 def test_paipan_dayun_and_no_hour_score_warning_text():
     prof = parse_profile("200108231230 男", today=date(2026, 12, 18))
     instant = datetime(2026, 12, 18, 14, 0, tzinfo=BEIJING)

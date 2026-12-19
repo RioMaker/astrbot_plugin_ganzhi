@@ -285,6 +285,18 @@ def _draw_glyph_medallion(
     c.text(glyph, cx, cy - 2, 52, el_col, family="serif", weight=700, anchor="mm")
 
 
+def _solar_time_badge(chart: dict) -> str:
+    st = chart.get("solarTimeInfo") or {}
+    if not st.get("applied"):
+        return ""
+    loc = (
+        st.get("location")
+        or f"{abs(st.get('longitude', 120.0)):.1f}°{'E' if st.get('longitude', 120.0) >= 0 else 'W'}"
+    )
+    delta = round(st.get("correctionMinutes", 0.0))
+    return f"真太阳时 · {loc} {delta:+d}分"
+
+
 def _draw_missing_hour_pillar(c: ArtCanvas, cx: float, stem_y: float, branch_y: float):
     """Draw a restrained dashed placeholder column when birth hour is unknown."""
     x1, y1, x2, y2 = cx - 78, 322, cx + 78, 698
@@ -687,6 +699,7 @@ class BaziRenderer:
         gender_cn = "乾造" if chart["gender"] == "male" else "坤造"
         has_hour = bool(chart["pillars"].get("hour")) and not chart.get("unknownHour", False)
         pillar_word = "四柱" if has_hour else "三柱（缺时辰）"
+        st_badge = _solar_time_badge(chart)
         c.draw_header_chrome(
             badge="绑定成功 · 原局五行流通",
             title_main=day_p["ganZhi"],
@@ -696,7 +709,9 @@ class BaziRenderer:
                 f"{chart['dayMaster']}{chart['dayMasterWuxing']}日主 · {gender_cn} · "
                 f"{chart['pattern']['name']} · 身{chart['dayMasterStrength']['level']}"
             ),
-            right_top=f"原局{pillar_word} · 已保存",
+            right_top=f"原局{pillar_word} · {st_badge}"
+            if st_badge
+            else f"原局{pillar_word} · 已保存",
             right_mid=f"生辰：农历{chart['lunarText']}（已隐去阳历原日）",
             right_bot=(
                 f"{chart['startAgeInfo']['years']}岁{chart['startAgeInfo']['months']}月"
@@ -986,6 +1001,7 @@ class BaziRenderer:
         )
         pillar_scope = "四柱" if has_hour else "三柱"
         day_p = chart["pillars"]["day"]
+        st_badge = _solar_time_badge(chart)
         c.draw_header_chrome(
             badge="原局综合评分",
             title_main="综合评分",
@@ -996,6 +1012,7 @@ class BaziRenderer:
             right_mid=(
                 f"同党占比 {chart['dayMasterStrength']['score']}% · "
                 f"{'得令' if chart['dayMasterStrength']['deLing'] else '失令'}"
+                + (f" · {st_badge}" if st_badge else "")
             ),
             right_bot=f"喜用：{'/'.join(chart['yongShen']['xiWuxing'])}  |  忌：{'/'.join(chart['yongShen']['jiWuxing'])}",
         )
@@ -1681,7 +1698,7 @@ class BaziRenderer:
                 "绑定与排盘",
                 JADE,
                 [
-                    ("/八字 绑定 199012031030 男", "绑定生辰或四柱，生成原局流通图"),
+                    ("/八字 绑定 199012031030 男", "绑定生辰或四柱（可附城市校正）"),
                     ("/八字 庚午 辛巳 庚辰 辛巳 女", "支持直接输入四柱或三柱排盘"),
                     ("/八字 我的  ·  /八字 解绑", "查看或删除绑定（隐藏原生日）"),
                 ],
@@ -2080,6 +2097,7 @@ class BaziRenderer:
         cur_dy = bundle.get("active_dayun")
         cur_dy_txt = "童限" if not cur_dy or cur_dy.get("isChildLimit") else f"{cur_dy['ganZhi']}运"
 
+        st_badge = _solar_time_badge(chart)
         c.draw_header_chrome(
             badge="专业排盘 · 干支流通",
             title_main="子平排盘",
@@ -2091,7 +2109,11 @@ class BaziRenderer:
             ),
             right_top=f"农历{chart['lunarText']}",
             right_mid=f"{sa['years']}岁{sa['months']}月起运（{dir_cn}）",
-            right_bot="四柱齐全" if has_hour else "缺时辰（时柱以 * 占位）",
+            right_bot=(
+                f"四柱齐全 · {st_badge}"
+                if (has_hour and st_badge)
+                else ("四柱齐全" if has_hour else "缺时辰（时柱以 * 占位）")
+            ),
         )
 
         # Panel 01: Professional Four-Pillar Table + Flow Arrows

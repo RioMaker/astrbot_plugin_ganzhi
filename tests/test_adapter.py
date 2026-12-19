@@ -489,3 +489,26 @@ async def test_four_pillar_end_to_end_commands_hide_solar_date():
 
     # Temporary four-pillar input must not overwrite binding
     assert (await p._profile(capture(e))).gender == "female"
+
+
+async def test_city_true_solar_binding_and_privacy():
+    ctx, e = Context(), Event()
+    p = GanzhiPlugin(ctx, {})
+
+    res = (await command(p, e, "绑定 20010823 11:30 男 成都"))[0]
+    assert [x.type for x in res] == ["plain", "image"]
+    assert "真太阳时·成都" in res[0].text
+    assert "2001-08-23" not in res[0].text and "20010823" not in res[0].text
+
+    mine = (await command(p, e, "我的"))[0]
+    assert "真太阳时·成都" in mine
+    assert "2001-08-23" not in mine and "20010823" not in mine
+
+    # Reload preserves city true-solar configuration
+    reloaded = GanzhiPlugin(Context(ctx.db), {})
+    prof = await reloaded._profile(capture(e))
+    assert prof.true_solar is True and prof.location == "成都" and prof.longitude == 104.07
+
+    # Default input without city uses solar time directly (0 offset)
+    res_plain = (await command(reloaded, e, "绑定 20010823 11:30 男"))[0]
+    assert "默认按太阳时直排" in res_plain[0].text

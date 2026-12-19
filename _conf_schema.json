@@ -4,7 +4,7 @@
     "type": "string",
     "default": "midnight",
     "options": ["midnight", "zi"],
-    "hint": "midnight=00:00 换日；zi=23:00 子初换日。默认北京时间，不做真太阳时校正。"
+    "hint": "midnight=00:00 换日；zi=23:00 子初换日。默认用户输入即为太阳时直排；附带出生地城市或经度时按真太阳时校正（节气年/月柱仍按北京时间 UT+8 计算）。"
   },
   "daily_time": {
     "description": "群日报时间（北京时间 HH:MM）",
