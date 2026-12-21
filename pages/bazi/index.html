@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>子平八字管理台</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="seal" aria-hidden="true">八字</span>
+          <div>
+            <p class="eyebrow">BAZI ADMIN · 子平命理</p>
+            <h1>子平八字管理台</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="status-text" class="status-text">正在连接…</span>
+          <button id="refresh-btn" class="btn secondary" type="button" disabled>刷新数据</button>
+        </div>
+      </header>
+
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+      <section class="stats-grid" aria-label="概览统计">
+        <article class="stat-card">
+          <span class="stat-label">已绑定用户</span>
+          <strong id="stat-bindings" class="stat-value">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">四柱完整档案</span>
+          <strong id="stat-full" class="stat-value">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">累计排盘记录</span>
+          <strong id="stat-history" class="stat-value">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">活跃群聊</span>
+          <strong id="stat-groups" class="stat-value">0</strong>
+        </article>
+      </section>
+
+      <div class="tabs" role="tablist" aria-label="管理视图">
+        <button id="tab-bindings" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="panel-bindings">绑定用户</button>
+        <button id="tab-history" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-history">排盘历史</button>
+      </div>
+
+      <main id="workspace" hidden>
+        <section id="panel-bindings" class="panel" role="tabpanel" aria-labelledby="tab-bindings">
+          <div class="toolbar">
+            <input id="binding-search" class="input grow" type="search" placeholder="搜索用户名、QQ号、八字四柱、出生地、群聊…" autocomplete="off" />
+            <select id="binding-gender" class="select" aria-label="按性别筛选">
+              <option value="">全部性别</option>
+              <option value="male">乾造（男）</option>
+              <option value="female">坤造（女）</option>
+            </select>
+            <span id="binding-count" class="count-badge">0 条</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>用户名（QQ号）</th>
+                  <th>性别</th>
+                  <th>日期时辰</th>
+                  <th>排盘八字</th>
+                  <th>绑定日期</th>
+                  <th>综合评分</th>
+                  <th class="col-action">操作</th>
+                </tr>
+              </thead>
+              <tbody id="bindings-tbody"></tbody>
+            </table>
+          </div>
+          <p id="bindings-empty" class="empty" hidden>暂无符合条件的绑定用户。</p>
+        </section>
+
+        <section id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" hidden>
+          <div class="toolbar">
+            <input id="history-search" class="input grow" type="search" placeholder="搜索用户名、QQ号、群名、群号、四柱、指令…" autocomplete="off" />
+            <select id="history-group" class="select" aria-label="按群聊筛选">
+              <option value="">全部会话</option>
+              <option value="__private__">仅私聊</option>
+            </select>
+            <select id="history-action" class="select" aria-label="按功能筛选">
+              <option value="">全部操作</option>
+            </select>
+            <button id="history-search-btn" class="btn primary" type="button">查询</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>调用时间</th>
+                  <th>用户（QQ号）</th>
+                  <th>调用群聊</th>
+                  <th>功能</th>
+                  <th>排盘八字</th>
+                  <th>评分 / 摘要</th>
+                  <th class="col-action">操作</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
+          </div>
+          <p id="history-empty" class="empty" hidden>暂无符合条件的排盘历史记录。</p>
+          <div class="pager">
+            <span id="history-page-info" class="muted">共 0 条</span>
+            <div class="pager-actions">
+              <button id="history-prev" class="btn small secondary" type="button" disabled>上一页</button>
+              <button id="history-next" class="btn small secondary" type="button" disabled>下一页</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <div id="loading" class="loading">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>正在载入八字档案与排盘记录…</p>
+      </div>
+    </div>
+
+    <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-title">
+      <div class="dialog-head">
+        <div>
+          <p id="detail-eyebrow" class="eyebrow">八字详盘</p>
+          <h2 id="detail-title">档案详情</h2>
+        </div>
+        <button id="close-detail" class="btn secondary small" type="button">关闭</button>
+      </div>
+      <div id="detail-body" class="dialog-body"></div>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

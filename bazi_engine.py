@@ -1752,3 +1752,204 @@ def format_bazi_text(mode: str, bundle: dict) -> str:
         )
 
     raise ValueError(f"未知文本模式：{mode}")
+
+
+def _evaluate_luck_snapshot(
+    natal_chart: dict,
+    selected_dayun: dict | None,
+    selected_liunian: dict | None = None,
+) -> tuple[list[dict], dict]:
+    """Fast exact evaluation of Dayun/Liunian layer reusing immutable natal chart fields."""
+    pillars_list = [
+        natal_chart["pillars"][k]
+        for k in ("year", "month", "day", "hour")
+        if natal_chart["pillars"].get(k)
+    ]
+    extra_pillars = [p for p in (selected_dayun, selected_liunian) if p]
+    combined_relations = extract_relations(pillars_list + extra_pillars)
+    luck_relations = {
+        k: [
+            item
+            for item in v
+            if any(pk in item["pillars"] for pk in ("dayun", "liunian", "liumonth", "liuday"))
+        ]
+        for k, v in combined_relations.items()
+    }
+    tg_summary = summarize_ten_gods(pillars_list, extra_pillars)
+    temp_chart = dict(natal_chart)
+    temp_chart.update(
+        selectedDayun=selected_dayun,
+        selectedLiunian=selected_liunian,
+        selectedLiumonth=None,
+        selectedLiuday=None,
+        extraPillars=extra_pillars,
+        combinedRelations=combined_relations,
+        luckRelations=luck_relations,
+        tenGodSummary=tg_summary,
+    )
+    matched_rules = evaluate_all_rules(temp_chart)
+    layer_res = compute_layer_scores(temp_chart, matched_rules)
+    return matched_rules, layer_res
+
+
+def build_admin_detail(
+    profile: Profile, instant: datetime | None = None, boundary: str = "midnight"
+) -> dict:
+    """Build full natal + all 10 Dayun + nested Liunian scores & rules for the admin page."""
+    birth = _require_birth_params(profile)
+    local_dt = (
+        instant.astimezone(BEIJING)
+        if instant is not None and instant.tzinfo is not None
+        else (instant.replace(tzinfo=BEIJING) if instant is not None else datetime.now(BEIJING))
+    )
+    current_year = local_dt.year
+
+    natal_chart = calculate_bazi(**birth, boundary=boundary, ignore_luck=True)
+    natal_rules = evaluate_all_rules(natal_chart)
+    overall_res = compute_layer_scores(natal_chart, natal_rules)
+    natal_ids = set(overall_res["matchedIds"])
+    day_master = natal_chart["dayMaster"]
+
+    dayun_entries = []
+    active_dayun_index = 0
+    for idx, dy in enumerate(natal_chart["dayunList"][:10]):
+        is_child = bool(dy.get("isChildLimit"))
+        if is_child:
+            dy_pillar = None
+            dy_rules = natal_rules
+            dy_res = overall_res
+        else:
+            dy_pillar = {
+                **build_pillar("dayun", "大运", dy["ganZhi"], day_master),
+                "index": dy["index"],
+                "startYear": dy["startYear"],
+                "endYear": dy["endYear"],
+                "startAge": dy["startAge"],
+                "endAge": dy["endAge"],
+                "isChildLimit": False,
+                "liuNianList": dy["liuNian"],
+            }
+            dy_rules, dy_res = _evaluate_luck_snapshot(natal_chart, dy_pillar, None)
+        dy_ids = set(dy_res["matchedIds"])
+        dy_badges = [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "shortName": r["shortName"],
+                "level": r["level"],
+                "layer": "原局" if r["id"] in natal_ids else "大运",
+                "impact": r.get("impact", {}),
+                "verdict": r.get("verdict", ""),
+            }
+            for r in dy_rules
+        ]
+
+        has_current_year = False
+        ln_entries = []
+        for ln in dy["liuNian"]:
+            ln_pillar = {
+                **build_pillar("liunian", "流年", ln["ganZhi"], day_master),
+                "year": ln["year"],
+                "age": ln["age"],
+            }
+            ln_rules, ln_res = _evaluate_luck_snapshot(natal_chart, dy_pillar, ln_pillar)
+            ln_badges = [
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "shortName": r["shortName"],
+                    "level": r["level"],
+                    "layer": (
+                        "原局" if r["id"] in natal_ids else "大运" if r["id"] in dy_ids else "当年"
+                    ),
+                    "impact": r.get("impact", {}),
+                    "verdict": r.get("verdict", ""),
+                }
+                for r in ln_rules
+            ]
+            is_cur_year = ln["year"] == current_year
+            if is_cur_year:
+                has_current_year = True
+            ln_entries.append(
+                {
+                    "year": ln["year"],
+                    "age": ln["age"],
+                    "ganZhi": ln["ganZhi"],
+                    "stem": ln["stem"],
+                    "branch": ln["branch"],
+                    "stemWuxing": ln["stemWuxing"],
+                    "branchWuxing": ln["branchWuxing"],
+                    "tenGod": ln["tenGod"],
+                    "diShi": ln["diShi"],
+                    "scores": ln_res["scores"],
+                    "avgScore": ln_res["avgScore"],
+                    "level": ln_res["level"],
+                    "deltaVsDayun": ln_res["avgScore"] - dy_res["avgScore"],
+                    "deltaVsNatal": ln_res["avgScore"] - overall_res["avgScore"],
+                    "isCurrent": is_cur_year,
+                    "rules": ln_badges,
+                }
+            )
+        if has_current_year:
+            active_dayun_index = idx
+        dayun_entries.append(
+            {
+                "index": idx,
+                "ganZhi": dy["ganZhi"],
+                "isChildLimit": is_child,
+                "startYear": dy["startYear"],
+                "endYear": dy["endYear"],
+                "startAge": dy["startAge"],
+                "endAge": dy["endAge"],
+                "stem": dy["stem"],
+                "branch": dy["branch"],
+                "stemWuxing": dy["stemWuxing"],
+                "branchWuxing": dy["branchWuxing"],
+                "tenGod": dy["tenGod"],
+                "diShi": dy["diShi"],
+                "scores": dy_res["scores"],
+                "avgScore": dy_res["avgScore"],
+                "level": dy_res["level"],
+                "deltaVsNatal": dy_res["avgScore"] - overall_res["avgScore"],
+                "isCurrent": has_current_year,
+                "rules": dy_badges,
+                "liuNian": ln_entries,
+            }
+        )
+
+    return {
+        "dimensions": [{"key": k, "label": label} for k, label in DIM_DEFS],
+        "currentYear": current_year,
+        "activeDayunIndex": active_dayun_index,
+        "gender": natal_chart["gender"],
+        "unknownHour": natal_chart["unknownHour"],
+        "lunarText": natal_chart["lunarText"],
+        "solarTimeInfo": natal_chart["solarTimeInfo"],
+        "startAgeInfo": natal_chart["startAgeInfo"],
+        "pillars": natal_chart["pillars"],
+        "natalFlow": natal_chart["natalFlow"]["display_summary"],
+        "wuxingScores": natal_chart["wuxingScores"],
+        "dayMaster": natal_chart["dayMaster"],
+        "dayMasterWuxing": natal_chart["dayMasterWuxing"],
+        "dayMasterStrength": natal_chart["dayMasterStrength"],
+        "pattern": natal_chart["pattern"],
+        "yongShen": natal_chart["yongShen"],
+        "overall": {
+            "scores": overall_res["scores"],
+            "avgScore": overall_res["avgScore"],
+            "level": overall_res["level"],
+            "rules": [
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "shortName": r["shortName"],
+                    "level": r["level"],
+                    "category": r["category"],
+                    "impact": r.get("impact", {}),
+                    "verdict": r.get("verdict", ""),
+                }
+                for r in natal_rules
+            ],
+        },
+        "dayunList": dayun_entries,
+    }

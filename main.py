@@ -2,8 +2,10 @@
 
 import asyncio
 import hashlib
+import importlib
 import json
 import re
+import uuid
 from dataclasses import dataclass
 
 from astrbot.api import AstrBotConfig, logger
@@ -12,8 +14,10 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.api.star import Context, Star, register
 from astrbot.core.star.filter.command import GreedyStr
 
+from .admin_api import AdminAPI, AdminError
 from .bazi_cards import BaziRenderer
 from .bazi_engine import (
+    build_admin_detail,
     build_dayun_report,
     build_natal_report,
     build_paipan_report,
@@ -278,6 +282,8 @@ class Scope:
     admin: bool
     role: str
     bot: object
+    user_name: str = ""
+    group_name: str = ""
 
     @property
     def profile_key(self):
@@ -291,24 +297,56 @@ class Scope:
         return f"{self.platform_id}:GroupMessage:{self.group_id}"
 
 
+_ADMIN_BINDINGS_KEY = "admin_bindings_v1"
+_ADMIN_HISTORY_KEY = "admin_history_v1"
+_ADMIN_HISTORY_LIMIT = 1000
+_ACTION_LABELS = {
+    "bind": "绑定",
+    "paipan": "排盘",
+    "natal": "原局",
+    "score": "原局评分",
+    "dayun": "当前大运",
+    "year": "流年评分",
+    "today": "今日运势",
+}
+
+
 def capture(event):
     """Freeze all routing, identity and permission facts before the first await."""
     umo = str(event.unified_msg_origin)
     raw = field(event.message_obj, "raw_message")
     sender = field(raw, "sender")
+    user_id = str(event.get_sender_id())
+    sender_card = str(field(sender, "card", "") or "").strip()
+    sender_nick = str(field(sender, "nickname", "") or "").strip()
+    getter = getattr(event, "get_sender_name", None)
+    try:
+        sender_name = str(getter() or "").strip() if callable(getter) else ""
+    except Exception:
+        sender_name = ""
+    user_name = sender_card or sender_nick or sender_name or user_id
+    group_obj = field(event.message_obj, "group")
+    group_name = str(
+        field(raw, "group_name", "")
+        or field(event.message_obj, "group_name", "")
+        or field(group_obj, "group_name", "")
+        or ""
+    ).strip()
     return Scope(
         umo=umo,
         platform_id=str(event.get_platform_id()),
         platform_name=str(event.get_platform_name()),
-        user_id=str(event.get_sender_id()),
+        user_id=user_id,
         group_id=str(event.get_group_id() or ""),
         admin=bool(event.is_admin()),
         role=str(field(sender, "role", "") or "").lower(),
         bot=getattr(event, "bot", None),
+        user_name=user_name,
+        group_name=group_name,
     )
 
 
-@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.5.3")
+@register("astrbot_plugin_ganzhi", "Rio", "子平八字排盘、多层评分与干支日报", "0.6.0")
 class GanzhiPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
@@ -324,6 +362,10 @@ class GanzhiPlugin(Star):
         self.timeout = max(5, min(120, int(config.get("ai_timeout_seconds", 45))))
         self.render_gate = asyncio.Semaphore(2)
         self.profile_lock = asyncio.Lock()
+        self.records_lock = asyncio.Lock()
+        self.closed = False
+        self.admin = None
+        self._group_names: dict[tuple[str, str], str] = {}
         font_path = str(config.get("chart_font_path", "") or "")
         try:
             self.renderer = Renderer(font_path)
@@ -346,11 +388,397 @@ class GanzhiPlugin(Star):
             log=logger.warning,
         )
 
+    def log_admin_failure(self):
+        logger.error("ganzhi 管理页面操作失败，请检查插件日志或数据目录。")
+
     async def initialize(self):
+        self.closed = False
+        try:
+            web = importlib.import_module("astrbot.api.web")
+            self.admin = AdminAPI(self, web)
+            self.admin.register()
+        except (ImportError, AttributeError):
+            self.admin = None
+            logger.warning("ganzhi 当前 AstrBot 缺少插件页面 API，管理页面未注册。")
         self.scheduler.start()
 
     async def terminate(self):
+        self.closed = True
+        if self.admin is not None:
+            self.admin.close()
+            self.admin = None
         await self.scheduler.close()
+
+    def _extract_bundle_summary(self, bundle: dict | None, profile) -> dict:
+        if bundle and "natal_chart" in bundle:
+            chart = bundle["natal_chart"]
+            pillars = [
+                chart["pillars"][k]["ganZhi"]
+                for k in ("year", "month", "day", "hour")
+                if chart["pillars"].get(k)
+            ]
+            ov = bundle.get("overall_res") or {}
+            return {
+                "pillars": pillars,
+                "day_pillar": chart["pillars"]["day"]["ganZhi"],
+                "pattern": chart["pattern"]["name"],
+                "overall_score": ov.get("avgScore"),
+                "overall_level": ov.get("level", ""),
+            }
+        return {
+            "pillars": list(profile.pillars) if profile.pillars else [],
+            "day_pillar": profile.day_pillar,
+            "pattern": "",
+            "overall_score": None,
+            "overall_level": "",
+        }
+
+    async def _resolve_group_name(self, scope: Scope) -> str:
+        if not scope.group_id:
+            return ""
+        cache_key = (scope.platform_id, scope.group_id)
+        if scope.group_name:
+            self._group_names[cache_key] = scope.group_name
+            return scope.group_name
+        cached = self._group_names.get(cache_key, "")
+        if cached:
+            return cached
+        lookup = getattr(scope.bot, "call_action", None)
+        if scope.platform_name != "aiocqhttp" or not callable(lookup):
+            return ""
+        try:
+            response = await asyncio.wait_for(
+                lookup(action="get_group_info", group_id=int(scope.group_id), no_cache=False),
+                timeout=3,
+            )
+            data = field(response, "data", response)
+            name = str(field(data, "group_name", "") or "").strip()
+            if name:
+                self._group_names[cache_key] = name
+                return name
+        except Exception:
+            pass
+        return ""
+
+    async def _upsert_binding_record(
+        self,
+        scope: Scope,
+        profile,
+        bundle: dict | None = None,
+        *,
+        preserve_bound_at: bool = False,
+        backfilled: bool = False,
+    ) -> None:
+        try:
+            now_str = now_beijing().strftime("%Y-%m-%d %H:%M:%S")
+            if bundle is None or "overall_res" not in bundle:
+                bundle = await asyncio.to_thread(build_natal_report, profile, self.boundary)
+            summary = self._extract_bundle_summary(bundle, profile)
+            group_name = await self._resolve_group_name(scope)
+            async with self.records_lock:
+                rows = await self.get_kv_data(_ADMIN_BINDINGS_KEY, {})
+                if not isinstance(rows, dict):
+                    rows = {}
+                prev = (
+                    rows.get(scope.profile_key)
+                    if isinstance(rows.get(scope.profile_key), dict)
+                    else {}
+                )
+                bound_at = (
+                    prev.get("bound_at")
+                    if (preserve_bound_at and prev.get("bound_at"))
+                    else now_str
+                )
+                rows[scope.profile_key] = {
+                    "profile_key": scope.profile_key,
+                    "platform_id": scope.platform_id,
+                    "user_id": scope.user_id,
+                    "user_name": scope.user_name or prev.get("user_name") or scope.user_id,
+                    "group_id": scope.group_id or prev.get("group_id", ""),
+                    "group_name": group_name or prev.get("group_name", ""),
+                    "profile_value": profile.value,
+                    "source": profile.source,
+                    "birth_date": profile.birth_date,
+                    "birth_time": profile.birth_time,
+                    "unknown_hour": profile.unknown_hour,
+                    "gender": profile.gender or "male",
+                    "location": profile.location,
+                    "longitude": profile.longitude,
+                    "timezone": profile.timezone,
+                    "true_solar": profile.true_solar,
+                    "pillars": summary["pillars"],
+                    "day_pillar": summary["day_pillar"],
+                    "pattern": summary["pattern"],
+                    "overall_score": summary["overall_score"],
+                    "overall_level": summary["overall_level"],
+                    "bound_at": bound_at,
+                    "updated_at": now_str,
+                    "backfilled": bool(backfilled and not prev),
+                }
+                await self.put_kv_data(_ADMIN_BINDINGS_KEY, rows)
+        except Exception as exc:
+            logger.warning(f"ganzhi 管理绑定记录写入失败：{type(exc).__name__}")
+
+    async def _remove_binding_record(self, scope: Scope) -> None:
+        try:
+            async with self.records_lock:
+                rows = await self.get_kv_data(_ADMIN_BINDINGS_KEY, {})
+                if isinstance(rows, dict) and scope.profile_key in rows:
+                    rows.pop(scope.profile_key, None)
+                    await self.put_kv_data(_ADMIN_BINDINGS_KEY, rows)
+        except Exception as exc:
+            logger.warning(f"ganzhi 管理绑定记录清理失败：{type(exc).__name__}")
+
+    async def _append_history_record(
+        self,
+        scope: Scope,
+        *,
+        action: str,
+        query_text: str,
+        profile,
+        bundle: dict | None = None,
+        used_binding: bool = False,
+        target_year: int | None = None,
+        via: str = "command",
+    ) -> None:
+        try:
+            now_str = now_beijing().strftime("%Y-%m-%d %H:%M:%S")
+            summary = self._extract_bundle_summary(bundle, profile)
+            if summary["overall_score"] is None:
+                try:
+                    natal_b = await asyncio.to_thread(build_natal_report, profile, self.boundary)
+                    summary = self._extract_bundle_summary(natal_b, profile)
+                except Exception:
+                    pass
+            group_name = await self._resolve_group_name(scope)
+            entry = {
+                "id": uuid.uuid4().hex[:16],
+                "created_at": now_str,
+                "platform_id": scope.platform_id,
+                "user_id": scope.user_id,
+                "user_name": scope.user_name or scope.user_id,
+                "group_id": scope.group_id,
+                "group_name": group_name,
+                "chat_type": "group" if scope.group_id else "private",
+                "action": action,
+                "action_label": _ACTION_LABELS.get(action, action),
+                "via": via,
+                "query_text": str(query_text or "")[:120],
+                "used_binding": bool(used_binding),
+                "profile_value": profile.value,
+                "source": profile.source,
+                "gender": profile.gender or "male",
+                "birth_date": profile.birth_date,
+                "birth_time": profile.birth_time,
+                "unknown_hour": profile.unknown_hour,
+                "location": profile.location,
+                "longitude": profile.longitude,
+                "timezone": profile.timezone,
+                "true_solar": profile.true_solar,
+                "pillars": summary["pillars"],
+                "day_pillar": summary["day_pillar"],
+                "pattern": summary["pattern"],
+                "overall_score": summary["overall_score"],
+                "overall_level": summary["overall_level"],
+                "target_year": target_year,
+            }
+            async with self.records_lock:
+                items = await self.get_kv_data(_ADMIN_HISTORY_KEY, [])
+                if not isinstance(items, list):
+                    items = []
+                items.insert(0, entry)
+                if len(items) > _ADMIN_HISTORY_LIMIT:
+                    items = items[:_ADMIN_HISTORY_LIMIT]
+                await self.put_kv_data(_ADMIN_HISTORY_KEY, items)
+        except Exception as exc:
+            logger.warning(f"ganzhi 排盘历史写入失败：{type(exc).__name__}")
+
+    async def admin_state(self) -> dict:
+        async with self.records_lock:
+            bindings_map = await self.get_kv_data(_ADMIN_BINDINGS_KEY, {})
+            history_list = await self.get_kv_data(_ADMIN_HISTORY_KEY, [])
+        bindings_raw = list(bindings_map.values()) if isinstance(bindings_map, dict) else []
+        history_raw = history_list if isinstance(history_list, list) else []
+
+        bindings = []
+        dirty_map = False
+        for row in bindings_raw:
+            if not isinstance(row, dict):
+                continue
+            item = dict(row)
+            if item.get("overall_score") is None or not item.get("pillars"):
+                try:
+                    prof = parse_profile(item["profile_value"], boundary=self.boundary)
+                    natal_b = await asyncio.to_thread(build_natal_report, prof, self.boundary)
+                    item.update(self._extract_bundle_summary(natal_b, prof))
+                    dirty_map = True
+                except Exception:
+                    pass
+            bindings.append(item)
+        if dirty_map and isinstance(bindings_map, dict):
+            async with self.records_lock:
+                latest_map = await self.get_kv_data(_ADMIN_BINDINGS_KEY, {})
+                if isinstance(latest_map, dict):
+                    for item in bindings:
+                        pk = item.get("profile_key")
+                        if pk in latest_map:
+                            latest_map[pk].update(
+                                {
+                                    k: item.get(k)
+                                    for k in (
+                                        "pillars",
+                                        "day_pillar",
+                                        "pattern",
+                                        "overall_score",
+                                        "overall_level",
+                                    )
+                                }
+                            )
+                    await self.put_kv_data(_ADMIN_BINDINGS_KEY, latest_map)
+
+        bindings.sort(key=lambda x: str(x.get("bound_at", "")), reverse=True)
+        groups_dict: dict[str, dict] = {}
+        for row in (*bindings, *history_raw):
+            if not isinstance(row, dict):
+                continue
+            gid = str(row.get("group_id") or "")
+            if not gid:
+                continue
+            gname = str(row.get("group_name") or "")
+            if gid not in groups_dict or (gname and not groups_dict[gid]["group_name"]):
+                groups_dict[gid] = {
+                    "group_id": gid,
+                    "group_name": gname or gid,
+                    "platform_id": str(row.get("platform_id") or ""),
+                }
+        groups = sorted(groups_dict.values(), key=lambda g: g["group_name"])
+        full_count = sum(1 for b in bindings if not b.get("unknown_hour"))
+        return {
+            "stats": {
+                "binding_count": len(bindings),
+                "full_pillar_count": full_count,
+                "history_total": len(history_raw),
+                "group_count": len(groups),
+            },
+            "bindings": bindings,
+            "groups": groups,
+            "recent_history": history_raw[:200],
+            "history_total": len(history_raw),
+            "actions": [{"value": k, "label": v} for k, v in _ACTION_LABELS.items()],
+        }
+
+    async def admin_history(self, payload: dict) -> dict:
+        query = str(payload.get("query") or "").strip().lower()
+        group_id = str(payload.get("group_id") or "").strip()
+        action = str(payload.get("action") or "").strip()
+        try:
+            page = max(1, int(payload.get("page", 1)))
+        except (ValueError, TypeError):
+            page = 1
+        try:
+            page_size = max(1, min(200, int(payload.get("page_size", 50))))
+        except (ValueError, TypeError):
+            page_size = 50
+
+        async with self.records_lock:
+            history_list = await self.get_kv_data(_ADMIN_HISTORY_KEY, [])
+        items = history_list if isinstance(history_list, list) else []
+
+        filtered = []
+        for row in items:
+            if not isinstance(row, dict):
+                continue
+            if group_id == "__private__":
+                if row.get("group_id"):
+                    continue
+            elif group_id and str(row.get("group_id") or "") != group_id:
+                continue
+            if action and str(row.get("action") or "") != action:
+                continue
+            if query:
+                haystack = " ".join(
+                    str(x or "")
+                    for x in (
+                        row.get("user_name"),
+                        row.get("user_id"),
+                        row.get("group_name"),
+                        row.get("group_id"),
+                        row.get("query_text"),
+                        row.get("profile_value"),
+                        " ".join(row.get("pillars") or []),
+                        row.get("pattern"),
+                    )
+                ).lower()
+                if query not in haystack:
+                    continue
+            filtered.append(row)
+
+        total = len(filtered)
+        start = (page - 1) * page_size
+        return {
+            "items": filtered[start : start + page_size],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    async def admin_detail(self, payload: dict) -> dict:
+        profile_key = str(payload.get("profile_key") or "").strip()
+        history_id = str(payload.get("history_id") or "").strip()
+        if not profile_key and not history_id:
+            raise AdminError("请指定 profile_key 或 history_id。")
+
+        record = None
+        record_type = "binding"
+        async with self.records_lock:
+            if profile_key:
+                bindings_map = await self.get_kv_data(_ADMIN_BINDINGS_KEY, {})
+                if isinstance(bindings_map, dict):
+                    record = bindings_map.get(profile_key)
+                record_type = "binding"
+            else:
+                history_list = await self.get_kv_data(_ADMIN_HISTORY_KEY, [])
+                if isinstance(history_list, list):
+                    record = next(
+                        (
+                            r
+                            for r in history_list
+                            if isinstance(r, dict) and r.get("id") == history_id
+                        ),
+                        None,
+                    )
+                record_type = "history"
+
+        if not isinstance(record, dict):
+            raise AdminError("未找到对应的八字记录，可能已解绑或已超出保留条数。", 404)
+        try:
+            profile = parse_profile(record["profile_value"], boundary=self.boundary)
+        except Exception as exc:
+            raise AdminError(f"该记录无法重新排盘：{exc}") from exc
+
+        detail = await asyncio.to_thread(build_admin_detail, profile, now_beijing(), self.boundary)
+        return {
+            "meta": {
+                "recordType": record_type,
+                "userId": record.get("user_id", ""),
+                "userName": record.get("user_name") or record.get("user_id", ""),
+                "groupId": record.get("group_id", ""),
+                "groupName": record.get("group_name", ""),
+                "boundAt": record.get("bound_at", ""),
+                "createdAt": record.get("created_at", ""),
+                "actionLabel": record.get("action_label", ""),
+                "queryText": record.get("query_text", ""),
+                "source": record.get("source", ""),
+                "birthDate": record.get("birth_date", profile.birth_date),
+                "birthTime": record.get("birth_time", profile.birth_time),
+                "unknownHour": bool(record.get("unknown_hour", profile.unknown_hour)),
+                "gender": record.get("gender", profile.gender or "male"),
+                "location": record.get("location", profile.location),
+                "trueSolar": bool(record.get("true_solar", profile.true_solar)),
+                "pillarsInput": record.get("profile_value", ""),
+            },
+            "detail": detail,
+        }
 
     def help_text(self):
         return HELP_TEXT.format(
@@ -369,14 +797,24 @@ class GanzhiPlugin(Star):
                 "或使用 /八字 解绑。"
             )
         try:
-            return parse_profile(stored["value"], boundary=self.boundary)
+            profile = parse_profile(stored["value"], boundary=self.boundary)
         except (ValueError, KeyError, TypeError):
             raise ValueError(
                 "旧版或已保存的资料无法读取，请使用 /八字 绑定 重新录入阳历生辰或四柱干支，"
                 "或 /八字 解绑。"
             ) from None
+        # Silently backfill legacy users who bound before the admin binding table existed.
+        try:
+            rows = await self.get_kv_data(_ADMIN_BINDINGS_KEY, {})
+            if not isinstance(rows, dict) or scope.profile_key not in rows:
+                await self._upsert_binding_record(
+                    scope, profile, preserve_bound_at=True, backfilled=True
+                )
+        except Exception:
+            pass
+        return profile
 
-    async def _bind_profile(self, scope, content):
+    async def _bind_profile(self, scope, content, *, record: bool = True):
         profile = parse_profile(content, boundary=self.boundary)
         if not scope.user_id:
             raise ValueError("无法识别当前用户。")
@@ -405,15 +843,26 @@ class GanzhiPlugin(Star):
                 f"已绑定你的阳历生日（{hour_note} · {gender_note}{solar_suffix}），日柱为 {profile.day_pillar}。"
                 "以后可用 /八字 评分、/八字 大运、/八字 今年 或 /八字 今日 查看分析。"
             )
+        if record:
+            await self._upsert_binding_record(scope, profile)
+            await self._append_history_record(
+                scope,
+                action="bind",
+                query_text=f"绑定 {content}",
+                profile=profile,
+                used_binding=False,
+                via="bind",
+            )
         return profile, confirm
 
     async def _bind(self, scope, content):
-        _, confirm = await self._bind_profile(scope, content)
+        _, confirm = await self._bind_profile(scope, content, record=True)
         return confirm
 
     async def _unbind(self, scope):
         async with self.profile_lock:
             await self.delete_kv_data(scope.profile_key)
+        await self._remove_binding_record(scope)
         return "已删除你的八字绑定。"
 
     async def _resolve_bazi_profile(self, scope, content=""):
@@ -557,9 +1006,19 @@ class GanzhiPlugin(Star):
                 head = parts[0] if parts else ""
                 tail = parts[1].strip() if len(parts) > 1 else ""
                 if head == "绑定":
-                    profile, confirm_text = await self._bind_profile(scope, tail)
+                    profile, confirm_text = await self._bind_profile(scope, tail, record=False)
                     natal_bundle = await asyncio.to_thread(
                         build_natal_report, profile, self.boundary
+                    )
+                    await self._upsert_binding_record(scope, profile, natal_bundle)
+                    await self._append_history_record(
+                        scope,
+                        action="bind",
+                        query_text=text,
+                        profile=profile,
+                        bundle=natal_bundle,
+                        used_binding=False,
+                        via="command",
                     )
                     if self.bazi_renderer is not None:
                         try:
@@ -588,11 +1047,29 @@ class GanzhiPlugin(Star):
                 elif head == "评分":
                     profile = await self._resolve_bazi_profile(scope, tail)
                     bundle = await asyncio.to_thread(build_natal_report, profile, self.boundary)
+                    await self._append_history_record(
+                        scope,
+                        action="score",
+                        query_text=text,
+                        profile=profile,
+                        bundle=bundle,
+                        used_binding=not bool(tail),
+                        via="command",
+                    )
                     yield event.chain_result(await self._bazi_components("score", bundle))
                 elif head == "大运":
                     profile = await self._resolve_bazi_profile(scope, tail)
                     bundle = await asyncio.to_thread(
                         build_dayun_report, profile, instant, self.boundary
+                    )
+                    await self._append_history_record(
+                        scope,
+                        action="dayun",
+                        query_text=text,
+                        profile=profile,
+                        bundle=bundle,
+                        used_binding=not bool(tail),
+                        via="command",
                     )
                     yield event.chain_result(await self._bazi_components("dayun", bundle))
                 elif head in _YEAR_ALIASES or _YEAR_CMD_RE.fullmatch(head):
@@ -601,17 +1078,45 @@ class GanzhiPlugin(Star):
                     bundle = await asyncio.to_thread(
                         build_year_report, profile, target_year, self.boundary
                     )
+                    await self._append_history_record(
+                        scope,
+                        action="year",
+                        query_text=text,
+                        profile=profile,
+                        bundle=bundle,
+                        used_binding=not bool(tail),
+                        target_year=target_year,
+                        via="command",
+                    )
                     yield event.chain_result(await self._bazi_components("year", bundle))
                 elif head == "今日":
                     profile = await self._resolve_bazi_profile(scope, tail)
                     bundle = await asyncio.to_thread(
                         build_today_report, profile, instant, self.boundary
                     )
+                    await self._append_history_record(
+                        scope,
+                        action="today",
+                        query_text=text,
+                        profile=profile,
+                        bundle=bundle,
+                        used_binding=not bool(tail),
+                        via="command",
+                    )
                     yield event.chain_result(await self._bazi_components("today", bundle))
                 else:
                     parsed = parse_profile(text, boundary=self.boundary)
                     bundle = await asyncio.to_thread(
                         build_paipan_report, parsed, instant, self.boundary
+                    )
+                    await self._append_history_record(
+                        scope,
+                        action="paipan",
+                        query_text=text,
+                        profile=parsed,
+                        bundle=bundle,
+                        used_binding=False,
+                        via="command",
                     )
                     yield event.chain_result(await self._bazi_components("paipan", bundle))
         except ValueError as exc:
@@ -661,6 +1166,7 @@ class GanzhiPlugin(Star):
                 payload_text = agent_payload(report)
             elif mode_norm in {"natal", "paipan", "score", "dayun", "year", "today"}:
                 prof = await self._resolve_bazi_profile(scope, supplied)
+                hist_year = None
                 if mode_norm in {"natal", "score"}:
                     bundle = await asyncio.to_thread(build_natal_report, prof, self.boundary)
                 elif mode_norm == "paipan":
@@ -678,13 +1184,24 @@ class GanzhiPlugin(Star):
                     )
                     if not _YEAR_CMD_RE.fullmatch(year_str):
                         raise ValueError("year 须为 1900–2100 之间的 4 位公历年份，例如 2026。")
+                    hist_year = int(year_str)
                     bundle = await asyncio.to_thread(
-                        build_year_report, prof, int(year_str), self.boundary
+                        build_year_report, prof, hist_year, self.boundary
                     )
                 else:
                     bundle = await asyncio.to_thread(
                         build_today_report, prof, instant, self.boundary
                     )
+                await self._append_history_record(
+                    scope,
+                    action=mode_norm,
+                    query_text=supplied or mode_norm,
+                    profile=prof,
+                    bundle=bundle,
+                    used_binding=not bool(supplied),
+                    target_year=hist_year,
+                    via="tool",
+                )
                 components = await self._bazi_components(mode_norm, bundle) if send_image else None
                 payload_text = _bazi_agent_payload(mode_norm, bundle)
             else:
